@@ -65,6 +65,7 @@ Live-Quiz mit Leinwand (3D-Welt, Musik), Handy-Teilnahme per QR-Code, Dozentenbe
 ## Voraussetzungen
 
 - .NET SDK 11, Node.js 22+
+- Nach dem Klonen einmal `git submodule update --init` (gemeinsame Bausteine in `extern/webkern`, MIT: Tastaturbefehle)
 - Der Single-File-Build nutzt `@klaus-liebler/vite-firmware-single-file` aus
   [klaus-liebler/npm-packages](https://github.com/klaus-liebler/npm-packages) per `file:`-Verweis. Erwartete Ordnerstruktur:
 
@@ -141,6 +142,25 @@ Betrieb unter einem Unterpfad: `PathBase=/podium`, `PublicBaseUrl=https://…/po
 `#/` Dozentenbereich · `#/folder/<id>` Ordner · `#/trash` Papierkorb · `#/edit/<id>` Editor · `#/host/<pin>/<key>` Leinwand · `#/remote/<pin>` Fernbedienung (mit Anmeldung) · `#/join/<pin>` Handy · `#/ask/<pin>` anonyme Live-Fragerunde · `#/session/<id>` Auswertung · `#/shared/<token>` geteiltes Quiz · `#/music` Musikmanager · `#/music/quiz/<id>` Musik je Quiz · `#/preview/<welt>` Szenen-Vorschau (Admin) · `#/login` · `#/invite/<token>` · `#/account` · `#/users`
 
 Editor: Strg+S speichert, Enter in einer Antwort springt zur nächsten (Umschalt+Enter = neue Zeile), Bilder per Strg+V oder Hineinziehen.
+
+## Tastaturbefehle im Dozentenbereich
+
+Jede Ansicht des Dozentenbereichs hat eine feste Nummer: **Alt gedrückt halten, Nummer auf der oberen Ziffernreihe tippen, Alt
+loslassen** (Esc bricht ab; Ziffernblock ausgenommen; nicht, solange ein Eingabefeld den Fokus hat). **?** zeigt die Übersicht.
+Die Nummer steht auch im Tooltip der Kopfzeile.
+
+| Kürzel | Ansicht |
+|---|---|
+| Alt+1 | Meine Quizze (`#/`) |
+| Alt+2 | Neues Quiz (`#/edit/new`) |
+| Alt+3 | Musik (`#/music`) |
+| Alt+4 | Papierkorb (`#/trash`) |
+| Alt+5 | Mein Konto (`#/account`) |
+| Alt+6 | Benutzer (`#/users`, nur Admins) |
+| ? | Übersicht aller Kürzel |
+
+Leinwand, Handy, Fernbedienung und Anmeldung bleiben ohne diese Kürzel. Quelle: `Auth/PodiumBefehle.cs` (Nummern nie umnummerieren),
+`web/src/core/kuerzel.ts`, Daten unter `/api/webkern`; Unter Linux belegen Firefox und Chrome Alt+Ziffer teils selbst (Tab-Wechsel).
 
 ## Leinwand-Tastatur
 

@@ -21,10 +21,15 @@
   <!-- Oberflächen-Quellen (Vite/Lit, inkl. node_modules) und Deploy-Kit gehören nicht ins .NET-Projekt;
        ausgeliefert wird nur das Build-Ergebnis in wwwroot. -->
   <ItemGroup>
-    <Compile Remove="web/**;deploy/**;tests/**" />
-    <Content Remove="web/**;deploy/**;tests/**" />
-    <None Remove="web/**;deploy/**;tests/**" />
+    <Compile Remove="web/**;deploy/**;tests/**;extern/**" />
+    <Content Remove="web/**;deploy/**;tests/**;extern/**" />
+    <None Remove="web/**;deploy/**;tests/**;extern/**" />
     <Content Remove="*.db;*.db-*" />
+  </ItemGroup>
+
+  <!-- Gemeinsame Bausteine (Git-Submodul extern/webkern): Tastaturbefehle Alt+Nummer für den Dozentenbereich -->
+  <ItemGroup>
+    <ProjectReference Include="extern/webkern/src/Webkern.Oberflaeche/Webkern.Oberflaeche.csproj" />
   </ItemGroup>
 
 </Project>

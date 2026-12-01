@@ -1,0 +1,3 @@
+[submodule "extern/webkern"]
+	path = extern/webkern
+	url = ../webkern.git

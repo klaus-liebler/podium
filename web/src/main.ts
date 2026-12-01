@@ -10,6 +10,7 @@
 //   #/preview/<welt>   Szenen-Vorschau (Admin): Leinwand mit 20 Beispielteilnehmenden, ohne echtes Spiel
 //   #/remote/<pin>     Fernbedienung (Handy der Lehrperson, mit Anmeldung)
 //   #/session/<id>     Auswertung einer gespielten Runde · #/shared/<token> geteiltes Quiz · #/trash Papierkorb
+// Tastaturbefehle (webkern, core/kuerzel.ts): im Dozentenbereich Alt+Nummer für jede Ansicht und „?“ für die Übersicht.
 import "./styles/game.css";
 import "./styles/player.css";
 import "./styles/teacher.css";
@@ -17,6 +18,7 @@ import "./styles/direct.css";
 import { html, type TemplateResult } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { LightElement, nav } from "./core/util.ts";
+import { kuerzelFuerAnsicht } from "./core/kuerzel.ts";
 import "./views/teacher-home.ts";
 import "./views/quiz-editor.ts";
 import "./views/host-view.ts";
@@ -30,6 +32,17 @@ import "./views/remote-view.ts";
 @customElement("podium-app")
 export class PodiumApp extends LightElement {
 	@state() private route = location.hash;
+	private warDozentenbereich = false;
+
+	/** Ansichten des Dozentenbereichs (mit Tastaturbefehlen); Leinwand, Handy, Fernbedienung und Anmeldung gehören nicht dazu. */
+	static readonly Dozentenbereich = new Set(["", "folder", "edit", "music", "trash", "account", "users", "session"]);
+
+	protected override updated() {
+		const teil = this.route.replace(/^#\/?/, "").split("?")[0].split("/")[0];
+		const dozent = PodiumApp.Dozentenbereich.has(teil);
+		void kuerzelFuerAnsicht(dozent, dozent && !this.warDozentenbereich);
+		this.warDozentenbereich = dozent;
+	}
 
 	override connectedCallback() {
 		super.connectedCallback();
