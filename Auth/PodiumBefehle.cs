@@ -6,13 +6,11 @@ namespace Podium.Auth;
 
 /// <summary>
 /// Befehle des Dozentenbereichs (webkern): Alles-Suche (Gruppe „Befehle“ vor Quizzen, Fragen und Ordnern) und Alt+Nummer für jede
-/// Ansicht (Menü und Nummern in <see cref="Hauptmenue"/>). Strg+K springt in die Alles-Suche. Leinwand, Handy und Fernbedienung
-/// (Lit, „/#/…“) bleiben ohne Kürzel; die Lit-Oberfläche holt ihre Nummern über <see cref="Endpunkt"/>.
+/// Ansicht (Menü und Nummern in <see cref="Hauptmenue"/>). Strg+K springt in die Alles-Suche. Leinwand, Handy, Fernbedienung und
+/// Anmeldung (Lit, „/#/…“) bleiben ohne Kürzel.
 /// </summary>
 public static class PodiumBefehle
 {
-    public const string Endpunkt = "/api/webkern";
-
     public const string Suchfeld = "#pd-allessuche";
 
     public static void Registrieren(BefehlsBauer b)
@@ -31,6 +29,7 @@ public static class PodiumBefehle
             .Ausnehmen("folder", "leitet weiter auf /dozent/ordner/<id>")
             .Ausnehmen("session", "leitet weiter auf /dozent/auswertung/<id>")
             .Ausnehmen("music", "leitet weiter auf /dozent/musik")
+            .Ausnehmen("account", "leitet weiter auf /dozent/konto")
             .Ausnehmen("edit", "leitet weiter auf /dozent/quiz/<id> bzw. /dozent/quiz/neu")
             .Ausnehmen("trash", "leitet weiter auf /dozent/papierkorb")
             .Ausnehmen("users", "leitet weiter auf /dozent/benutzer")

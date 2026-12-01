@@ -1,0 +1,372 @@
+@page "/dozent/konto"
+@attribute [Authorize]
+@inherits DozentSeite
+@using System.Text.Json
+@inject DialogService Dialoge
+@inject IJSRuntime JS
+
+@*
+    Mein Konto: Passwort, zweiter Faktor (Authenticator-App), Passkeys, Verknüpfung mit Hochschulkennung bzw. OIDC, eigener Claude-API-Schlüssel.
+    Alle Aktionen gehen über die bisherige JSON-API im Browser (podiumDozent.api/senden): Sie erneuern das Anmelde-Cookie, und Passwörter
+    und Schlüssel laufen nie über die Blazor-Verbindung.
+*@
+<PageTitle>Mein Konto · Podium</PageTitle>
+
+<h1>Mein Konto</h1>
+
+@if (ich is { } m)
+{
+    <p>Angemeldet als <b>@m.DisplayName</b> (@m.UserName)@(m.IsAdmin ? " · Administrator·in" : "")</p>
+
+    @if (Meldung is { } meldung)
+    {
+        <div class="pd-meldung @(meldung.Ok ? "ok" : "fehler")" role="status">@meldung.Text</div>
+    }
+
+    @if (m.Sso)
+    {
+        <p>✓ Mit der Hochschulkennung verknüpft – Sie können sich über „Mit Hochschulkennung anmelden“ einloggen.</p>
+    }
+    else if (verfahren?.Saml is not null)
+    {
+        <p><a class="pd-knopf leise" href="api/auth/saml/login?link=true" data-enhance-nav="false"
+              title="Danach können Sie sich mit Ihrer Hochschulkennung bei diesem Konto anmelden">Mit Hochschulkennung verknüpfen</a></p>
+    }
+    @if (m.Oidc)
+    {
+        <p>✓ Mit @(verfahren?.Oidc?.Name ?? "dem Firmenkonto") verknüpft.</p>
+    }
+    else if (verfahren?.Oidc is { } oidc)
+    {
+        <p><a class="pd-knopf leise" href="api/auth/oidc/login?link=true" data-enhance-nav="false">Mit @oidc.Name verknüpfen</a></p>
+    }
+
+    @if (m.HasPassword)
+    {
+        <h2>Passwort ändern</h2>
+        <section class="pd-karte" style="max-width:460px">
+            <label class="pd-feld"><span>Bisheriges Passwort</span><input id="pw-alt" class="pd-eingabe" type="password" autocomplete="current-password" /></label>
+            <label class="pd-feld"><span>Neues Passwort (mindestens 10 Zeichen)</span><input id="pw-neu" class="pd-eingabe" type="password" autocomplete="new-password" minlength="10" /></label>
+            <label class="pd-feld"><span>Neues Passwort wiederholen</span><input id="pw-neu2" class="pd-eingabe" type="password" autocomplete="new-password" minlength="10" /></label>
+            <p><button type="button" class="pd-knopf" @onclick="PasswortAsync">Passwort ändern</button></p>
+        </section>
+    }
+
+    <h2>🔐 Anmeldung und Sicherheit</h2>
+    @if (sicherheit is { } sm)
+    {
+        <div class="pd-meldung @(sm.Ok ? "ok" : "fehler")" role="status">@sm.Text</div>
+    }
+    <div class="pd-zeile" style="align-items:stretch">
+        <section class="pd-karte pd-raum">
+            <h3>Zweiter Faktor (Authenticator-App)</h3>
+            @if (codes is { } c)
+            {
+                <div class="pd-meldung ok">Der zweite Faktor ist eingerichtet.</div>
+                <p>Bewahren Sie diese <b>Wiederherstellungscodes</b> sicher auf (ausdrucken oder im Passwortsafe). Jeder gilt einmal, falls das Telefon
+                    verloren geht. Sie werden nur jetzt angezeigt.</p>
+                <ul>@foreach (var wc in c) { <li><code>@wc</code></li> }</ul>
+            }
+            @if (m.TwoFactor)
+            {
+                <p>✓ Eingerichtet – noch @m.RecoveryCodesLeft Wiederherstellungscodes.</p>
+                <p>
+                    <button type="button" class="pd-knopf leise" @onclick="CodesNeuAsync">Neue Wiederherstellungscodes</button>
+                    @if (m.IsAdmin)
+                    {
+                        <span class="pd-leise">Für Administrator·innen Pflicht.</span>
+                    }
+                    else
+                    {
+                        <button type="button" class="pd-knopf gefahr" @onclick="ZweiterFaktorAusAsync">Ausschalten</button>
+                    }
+                </p>
+            }
+            else if (einrichtung is { } e)
+            {
+                <p>Scannen Sie den QR-Code mit einer Authenticator-App (z. B. Microsoft Authenticator, FreeOTP, Aegis, 2FAS) und geben Sie den
+                    angezeigten sechsstelligen Code ein.</p>
+                <div class="pd-zeile"><img src="@e.Qr" alt="QR-Code für die Authenticator-App" width="180" height="180" />
+                    <p class="pd-leise">Oder den Schlüssel von Hand eingeben:<br /><code>@e.Key</code><br />zeitbasiert (TOTP), 6 Stellen</p></div>
+                <label class="pd-feld"><span>Code aus der App</span><input id="totp-code" class="pd-eingabe" inputmode="numeric" autocomplete="one-time-code" maxlength="8" /></label>
+                <p><button type="button" class="pd-knopf" @onclick="ZweiterFaktorEinrichtenAsync">Einrichten</button></p>
+            }
+            else
+            {
+                <p class="pd-leise">Noch nicht eingerichtet. Danach fragt Podium bei der Anmeldung mit Passwort zusätzlich einen Code ab.</p>
+                <button type="button" class="pd-knopf" @onclick="ZweiterFaktorStartenAsync">Jetzt einrichten</button>
+            }
+        </section>
+        <section class="pd-karte pd-raum">
+            <h3>Passkeys</h3>
+            @if (m.Passkeys.Count > 0)
+            {
+                <ul>
+                    @foreach (var p in m.Passkeys)
+                    {
+                        <li class="pd-zeile"><span class="pd-raum"><b>@p.Name</b><br /><span class="pd-leise">angelegt @p.CreatedUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</span></span>
+                            <button type="button" class="pd-knopf gefahr" @onclick="() => PasskeyWegAsync(p)">Entfernen</button></li>
+                    }
+                </ul>
+            }
+            else
+            {
+                <p class="pd-leise">Noch keiner. Mit einem Passkey melden Sie sich ohne Passwort an – geschützt durch Fingerabdruck, Gesicht oder Geräte-PIN.</p>
+            }
+            @if (verfahren?.Passkey != true)
+            {
+                <p class="pd-leise">Passkeys sind auf dieser Instanz ausgeschaltet.</p>
+            }
+            else if (!passkeyMoeglich)
+            {
+                <p class="pd-leise">Dieser Browser unterstützt keine Passkeys.</p>
+            }
+            else
+            {
+                <label class="pd-feld"><span>Bezeichnung</span><input class="pd-eingabe" maxlength="100" placeholder="z. B. Dienstlaptop, Telefon" @bind="passkeyName" /></label>
+                <p><button type="button" class="pd-knopf" @onclick="PasskeyNeuAsync">Passkey hinzufügen</button></p>
+            }
+        </section>
+    </div>
+
+    @if (ki is { } k)
+    {
+        <h2>✨ KI-Vorschläge (Claude)</h2>
+        <section class="pd-karte" style="max-width:620px">
+            <p>Im Quiz-Editor kann Claude aus einem Text oder PDF Fragen vorschlagen. Dafür brauchen Sie einen eigenen API-Schlüssel von
+                <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener noreferrer">console.anthropic.com</a>; die Kosten laufen über
+                Ihr Anthropic-Konto. Der Schlüssel wird verschlüsselt gespeichert und nie wieder angezeigt.</p>
+            @if (kiMeldung is { } km)
+            {
+                <div class="pd-meldung @(km.Ok ? "ok" : "fehler")" role="status">@km.Text</div>
+            }
+            @if (k.Own)
+            {
+                <p>✓ Eigener Schlüssel hinterlegt (<code>@k.Hint</code>) <button type="button" class="pd-knopf gefahr" @onclick="KiSchluesselWegAsync">Entfernen</button></p>
+            }
+            else if (k.Server)
+            {
+                <p class="pd-leise">Zurzeit wird der Schlüssel des Servers verwendet. Mit einem eigenen Schlüssel laufen die Kosten über Ihr Konto.</p>
+            }
+            <label class="pd-feld"><span>@(k.Own ? "Schlüssel ersetzen" : "Claude-API-Schlüssel") (beginnt mit „sk-ant-“)</span>
+                <input id="ki-schluessel" class="pd-eingabe" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-…" /></label>
+            <p><button type="button" class="pd-knopf" @onclick="KiSchluesselAsync">Schlüssel speichern</button></p>
+        </section>
+    }
+}
+else
+{
+    <p class="pd-leise">Lade …</p>
+}
+
+@code {
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    private sealed record Passkey(string Id, string Name, DateTime CreatedUtc);
+
+    private sealed record Ich(int Id, string UserName, string DisplayName, bool IsAdmin, bool Sso, bool HasPassword, bool TwoFactor, int RecoveryCodesLeft, bool Oidc,
+        List<Passkey> Passkeys);
+
+    private sealed record Bezeichnung(string Name);
+
+    private sealed record Verfahren(Bezeichnung? Saml, Bezeichnung? Oidc, bool Password, bool Passkey);
+
+    private sealed record KiStand(bool Enabled, bool Own, bool Server, string? Hint);
+
+    private sealed record Einrichtung(string Key, string Qr);
+
+    private sealed record Codes(List<string> RecoveryCodes);
+
+    private sealed record Antwort(int Status, string Text)
+    {
+        public bool Ok => Status is >= 200 and < 300;
+    }
+
+    private Ich? ich;
+    private Verfahren? verfahren;
+    private KiStand? ki;
+    private Einrichtung? einrichtung;
+    private List<string>? codes;
+    private (string Text, bool Ok)? sicherheit, kiMeldung;
+    private bool passkeyMoeglich;
+    private string passkeyName = "";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        await LadenAsync();
+        verfahren = Lesen<Verfahren>(await ApiAsync("GET", "auth/methods"));
+        ki = Lesen<KiStand>(await ApiAsync("GET", "ai"));
+        try
+        {
+            passkeyMoeglich = await JS.InvokeAsync<bool>("podiumDozent.passkeyMoeglich");
+        }
+        catch (JSException)
+        {
+            passkeyMoeglich = false;
+        }
+
+        StateHasChanged();
+    }
+
+    private async Task LadenAsync() => ich = Lesen<Ich>(await ApiAsync("GET", "auth/me")) ?? ich;
+
+    private static T? Lesen<T>(Antwort a) where T : class
+    {
+        if (!a.Ok)
+        {
+            return null;
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<T>(a.Text, Json);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private async Task<Antwort> ApiAsync(string methode, string pfad, object? json = null)
+    {
+        try
+        {
+            return json is null ? await JS.InvokeAsync<Antwort>("podiumDozent.api", methode, pfad) : await JS.InvokeAsync<Antwort>("podiumDozent.api", methode, pfad, json);
+        }
+        catch (JSException ex)
+        {
+            return new Antwort(0, "Server nicht erreichbar: " + ex.Message);
+        }
+    }
+
+    private async Task<Antwort> SendenAsync(string methode, string pfad, Dictionary<string, string> felder)
+    {
+        try
+        {
+            return await JS.InvokeAsync<Antwort>("podiumDozent.senden", methode, pfad, felder);
+        }
+        catch (JSException ex)
+        {
+            return new Antwort(0, "Server nicht erreichbar: " + ex.Message);
+        }
+    }
+
+    private async Task PasswortAsync()
+    {
+        var gleich = await JS.InvokeAsync<bool>("podiumDozent.gleicheWerte", "pw-neu", "pw-neu2");
+        if (!gleich)
+        {
+            Fehler("Die beiden neuen Passwörter stimmen nicht überein.");
+            return;
+        }
+
+        var a = await SendenAsync("POST", "auth/password", new() { ["current"] = "pw-alt", ["new"] = "pw-neu" });
+        if (a.Ok)
+        {
+            await JS.InvokeVoidAsync("podiumDozent.leeren", "pw-neu2");
+            Erfolg("Passwort geändert.");
+        }
+        else
+        {
+            Fehler(a.Text);
+        }
+    }
+
+    private async Task ZweiterFaktorStartenAsync()
+    {
+        codes = null;
+        var a = await ApiAsync("GET", "auth/2fa/setup");
+        einrichtung = Lesen<Einrichtung>(a);
+        sicherheit = a.Ok ? null : (a.Text, false);
+    }
+
+    private async Task ZweiterFaktorEinrichtenAsync()
+    {
+        var a = await SendenAsync("POST", "auth/2fa/enable", new() { ["code"] = "totp-code" });
+        if (!a.Ok)
+        {
+            sicherheit = (a.Text, false);
+            return;
+        }
+
+        codes = Lesen<Codes>(a)?.RecoveryCodes;
+        einrichtung = null;
+        sicherheit = null;
+        await LadenAsync();
+    }
+
+    private async Task CodesNeuAsync()
+    {
+        if (await Dialoge.Confirm("Neue Wiederherstellungscodes erzeugen? Die bisherigen gelten dann nicht mehr.", "Wiederherstellungscodes",
+                new ConfirmOptions { OkButtonText = "Neu erzeugen", CancelButtonText = "Abbrechen" }) != true)
+        {
+            return;
+        }
+
+        var a = await ApiAsync("POST", "auth/2fa/recovery-codes");
+        codes = Lesen<Codes>(a)?.RecoveryCodes;
+        sicherheit = a.Ok ? null : (a.Text, false);
+        await LadenAsync();
+    }
+
+    private async Task ZweiterFaktorAusAsync()
+    {
+        if (await Dialoge.Confirm("Zweiten Faktor ausschalten?", "Zweiter Faktor", new ConfirmOptions { OkButtonText = "Ausschalten", CancelButtonText = "Abbrechen" }) != true)
+        {
+            return;
+        }
+
+        var a = await ApiAsync("DELETE", "auth/2fa");
+        sicherheit = a.Ok ? ("Zweiter Faktor ausgeschaltet.", true) : (a.Text, false);
+        codes = null;
+        await LadenAsync();
+    }
+
+    private async Task PasskeyNeuAsync()
+    {
+        var a = await JS.InvokeAsync<Antwort>("podiumDozent.passkeyNeu", passkeyName);
+        sicherheit = a.Ok ? ("Passkey hinzugefügt.", true) : (a.Text, false);
+        if (a.Ok)
+        {
+            passkeyName = "";
+        }
+
+        await LadenAsync();
+    }
+
+    private async Task PasskeyWegAsync(Passkey p)
+    {
+        if (await Dialoge.Confirm($"Passkey „{p.Name}“ entfernen?", "Passkey entfernen", new ConfirmOptions { OkButtonText = "Entfernen", CancelButtonText = "Abbrechen" }) != true)
+        {
+            return;
+        }
+
+        var a = await ApiAsync("POST", "auth/passkeys/remove", new { credential = p.Id });
+        sicherheit = a.Ok ? ("Passkey entfernt.", true) : (a.Text, false);
+        await LadenAsync();
+    }
+
+    private async Task KiSchluesselAsync()
+    {
+        var a = await SendenAsync("PUT", "ai/key", new() { ["key"] = "ki-schluessel" });
+        kiMeldung = a.Ok ? ("Schlüssel gespeichert. KI-Vorschläge finden Sie im Quiz-Editor.", true) : (a.Text, false);
+        ki = Lesen<KiStand>(await ApiAsync("GET", "ai")) ?? ki;
+    }
+
+    private async Task KiSchluesselWegAsync()
+    {
+        if (await Dialoge.Confirm("Claude-API-Schlüssel entfernen?", "KI-Schlüssel", new ConfirmOptions { OkButtonText = "Entfernen", CancelButtonText = "Abbrechen" }) != true)
+        {
+            return;
+        }
+
+        await ApiAsync("DELETE", "ai/key");
+        kiMeldung = ("Schlüssel entfernt.", true);
+        ki = Lesen<KiStand>(await ApiAsync("GET", "ai")) ?? ki;
+    }
+}

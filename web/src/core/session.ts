@@ -1,6 +1,5 @@
 // API-Zugriff und Anmeldestatus des Dozentenbereichs.
 // Alle URLs sind relativ, damit die App auch unter einem Unterpfad läuft (z. B. /podium/).
-import { html, nothing } from "lit";
 
 export interface Me {
 	id: number; userName: string; displayName: string; isAdmin: boolean; sso: boolean; hasPassword: boolean;
@@ -65,15 +64,3 @@ export async function logout() {
 }
 
 /** Kopfzeile des Dozentenbereichs */
-export function teacherHeader(m: Me | null, extra: unknown = nothing) {
-	return html`<header class="top">
-		<h1><a href="#/">Podium · Dozentenbereich</a></h1>
-		<span class="spacer"></span>
-		${extra}
-		${m ? html`
-			<a class="button" href="#/music" title="Musik für Fragestellung, Lösung und Siegerehrung wählen, eigene Stücke hochladen">🎵 Musik</a>
-			${m.isAdmin ? html`<a class="button" href="#/users" title="Konten und Einladungen verwalten">👥 Benutzer</a>` : nothing}
-			<a class="button user-btn" href="#/account" title="Eigenes Konto, Passwort ändern">👤 ${m.displayName}</a>
-			<button @click=${() => logout()}>Abmelden</button>` : nothing}
-	</header>`;
-}

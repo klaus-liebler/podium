@@ -23,14 +23,14 @@ builder.Services.AddSingleton<GameManager>();
 // Schlüssel für Anmelde-Cookies dauerhaft ablegen (sonst sind nach jedem Neustart alle abgemeldet)
 var keysPath = builder.Configuration["KeysPath"] ?? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(dbPath))!, "schluessel");
 builder.Services.AddPodiumAuth(builder.Configuration, keysPath);   // inkl. Hochschul-Login (SAML), falls konfiguriert
-builder.Services.AddBefehle(PodiumBefehle.Registrieren);
+builder.Services.AddBefehle(PodiumBefehle.Registrieren);   // Alles-Suche und Tastaturbefehle Alt+Nummer im Dozentenbereich (webkern)
 // Dozentenbereich in Blazor (/dozent…, Radzen); Spiel, Leinwand, Handy und Fernbedienung bleiben die Lit-Oberfläche unter /#/…
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();
 builder.Services.AddRadzenComponents();
 builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddSingleton<Podium.Oberflaeche.Allessuche>();
 builder.Services.AddSingleton<Podium.Oberflaeche.Datenzugriff>();
-builder.Services.AddSingleton(new Podium.Oberflaeche.Musikordner(MusicApi.Dir(builder.Configuration, dbPath)));   // Tastaturbefehle Alt+Nummer im Dozentenbereich (webkern)
+builder.Services.AddSingleton(new Podium.Oberflaeche.Musikordner(MusicApi.Dir(builder.Configuration, dbPath)));
 builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(keysPath)).SetApplicationName("Podium");
 builder.Services.AddHttpClient("import", c =>
 {
@@ -106,7 +106,6 @@ app.MapGet("/gesund", () => Results.Text($"ok {typeof(Program).Assembly.GetName(
 
 var api = app.MapGroup("/api");
 api.MapAuth();
-app.MapWebkernKuerzel(PodiumBefehle.Endpunkt);   // erlaubte Nummern für webkern.js (Dozentenbereich)
 api.MapSaml(app.Configuration);
 api.MapInvites();
 api.MapMusic(MusicApi.Dir(app.Configuration, dbPath));

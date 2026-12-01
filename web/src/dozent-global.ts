@@ -4,6 +4,22 @@
 import { mdPlain, mdToHtml } from "./core/markdown.ts";
 import "./views/md-input.ts";
 import type { MdInput } from "./views/md-input.ts";
+import { passkeyHinzufuegen, passkeyMoeglich } from "./core/passkey.ts";
+
+/** Ergebnis eines API-Aufrufs für Blazor: Status und Antworttext (JSON oder Fehlermeldung) */
+interface Antwort { status: number; text: string }
+
+/** JSON-API von Podium aus dem Browser aufrufen (mit Anmelde-Cookie) – für Aktionen, die die Sitzung erneuern (Passwort, zweiter Faktor) */
+async function apiAufruf(methode: string, pfad: string, json?: unknown): Promise<Antwort> {
+	const r = await fetch("api/" + pfad, {
+		method: methode, credentials: "same-origin",
+		headers: json === undefined ? { Accept: "application/json" } : { Accept: "application/json", "Content-Type": "application/json" },
+		body: json === undefined ? undefined : JSON.stringify(json),
+	});
+	let text = await r.text();
+	if (!r.ok) { try { text = (JSON.parse(text) as { error?: string }).error ?? text; } catch { /* Text bleibt */ } }
+	return { status: r.status, text };
+}
 
 declare global { interface Window { podiumMarkdown: unknown } }
 
@@ -68,4 +84,24 @@ let strgS: ((e: KeyboardEvent) => void) | null = null;
 	/** Entwurf im Browser (localStorage), damit bei Verbindungsabbruch nichts verloren geht */
 	entwurfSichern(schluessel: string, json: string | null) { try { if (json) localStorage.setItem(schluessel, json); else localStorage.removeItem(schluessel); } catch { /* voll oder gesperrt */ } },
 	entwurfLesen(schluessel: string): string | null { try { return localStorage.getItem(schluessel); } catch { return null; } },
+	api: apiAufruf,
+	/**
+	 * Formularwerte direkt im Browser an die API senden (Passwörter und Schlüssel laufen so nie über die Blazor-Verbindung);
+	 * felder: JSON-Name → Id des Eingabefelds. Bei Erfolg werden die Felder geleert.
+	 */
+	async senden(methode: string, pfad: string, felder: Record<string, string>): Promise<Antwort> {
+		const json: Record<string, string> = {};
+		for (const [name, id] of Object.entries(felder)) json[name] = (document.getElementById(id) as HTMLInputElement | null)?.value ?? "";
+		const r = await apiAufruf(methode, pfad, json);
+		if (r.status < 300) for (const id of Object.values(felder)) { const el = document.getElementById(id) as HTMLInputElement | null; if (el) el.value = ""; }
+		return r;
+	},
+	/** Ob zwei Eingabefelder denselben Wert haben (Passwort wiederholen), ohne die Werte an Blazor zu geben */
+	gleicheWerte(a: string, b: string): boolean { return (document.getElementById(a) as HTMLInputElement | null)?.value === (document.getElementById(b) as HTMLInputElement | null)?.value; },
+	leeren(id: string) { const el = document.getElementById(id) as HTMLInputElement | null; if (el) el.value = ""; },
+	passkeyMoeglich,
+	async passkeyNeu(name: string): Promise<Antwort> {
+		try { return { status: 200, text: JSON.stringify(await passkeyHinzufuegen(name)) }; }
+		catch (e) { return { status: (e as { status?: number }).status ?? 400, text: (e as Error).message }; }
+	},
 };

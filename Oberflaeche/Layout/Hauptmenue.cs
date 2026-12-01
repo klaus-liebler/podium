@@ -16,7 +16,7 @@ public static class Hauptmenue
         new("Quizze", "Neues Quiz", "dozent/quiz/neu", 2, "quiz anlegen erstellen editor"),
         new("Quizze", "Papierkorb", "dozent/papierkorb", 4, "gelöscht wiederherstellen"),
         new("Unterricht", "Musik", "dozent/musik", 3, "musik lieder hochladen"),
-        new("Konto", "Mein Konto", "#/account", 5, "passwort zweiter faktor passkey"),
+        new("Konto", "Mein Konto", "dozent/konto", 5, "passwort zweiter faktor passkey"),
         new("Konto", "Benutzer", "dozent/benutzer", 6, "konten einladungen verwalten", NurAdmin: true),
         new("Konto", "Hilfe und Tastenkürzel", "dozent/hilfe", 7, "hilfe tastatur kürzel bedienung"),
     ];
