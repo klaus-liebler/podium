@@ -21,7 +21,9 @@ Was nicht portiert werden muss (z. B. Podiums eigener Editor für VibeVHS), kurz
 
 ## Sonstiges
 
-- Oberfläche: Vite + Lit + TypeScript, Single-File-Build (`web/`), Typprüfung `npx tsc --noEmit` in `web/`.
+- Oberfläche: Dozentenbereich in Blazor Server mit Radzen (`Oberflaeche/`, Adressen `/dozent…`); Spiel, Leinwand, Handy,
+  Fernbedienung und Anmeldung in Vite + Lit + TypeScript, Single-File-Build (`web/`), Typprüfung `npx tsc --noEmit` in `web/`.
+  Der Editor nutzt `md-input` und die Markdown-Darstellung aus `web/src` über `wwwroot/dozent.js` (zweiter Vite-Build).
 - Datenbank: SQLite ohne Migrationen – Schemaänderungen in `AppDb.EnsureSchemaUpgrades` (`Data/Models.cs`).
 - Suno-Lieder (kostenloser Tarif) nie ins Repository (siehe `.gitignore`, `web/public/music/CREDITS.md`).
 - Ausrollen: `deploy/server/deploy.ps1` (Fehlermeldung „Connection … closed“ von ssh ist harmlos – danach `gesund` prüfen).

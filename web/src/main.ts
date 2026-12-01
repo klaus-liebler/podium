@@ -18,7 +18,7 @@ import "./styles/teacher.css";
 import "./styles/direct.css";
 import { html, type TemplateResult } from "lit";
 import { customElement, state } from "lit/decorators.js";
-import { LightElement, nav } from "./core/util.ts";
+import { LightElement } from "./core/util.ts";
 import "./views/host-view.ts";
 import "./views/player-view.ts";
 import "./views/auth-views.ts";
@@ -31,8 +31,6 @@ export class PodiumApp extends LightElement {
 	override connectedCallback() {
 		super.connectedCallback();
 		window.addEventListener("hashchange", () => {
-			// ungespeicherte Änderungen? Bei „Abbrechen“ zurück zur bisherigen Adresse, ohne neu zu rendern
-			if (location.hash !== this.route && nav.guard && !nav.guard()) { history.replaceState(null, "", this.route || "#/"); return; }
 			this.route = location.hash;
 		});
 	}

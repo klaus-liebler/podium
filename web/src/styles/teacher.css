@@ -37,10 +37,7 @@ body.teacher .field > span { display: block; font-size: 13px; color: var(--muted
 body.teacher .row { display: flex; gap: 12px; align-items: flex-end; }
 body.teacher .row > * { flex: 1; }
 body.teacher .q { padding: 16px; margin-bottom: 14px; }
-body.teacher .q-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
-body.teacher .q-head b { flex: 1; }
-body.teacher .q-meta { display: flex; gap: 12px; margin-bottom: 10px; }
-body.teacher .q-meta label { flex: 0 0 auto; width: 180px; }
+
 body.teacher .opt { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 6px; }
 body.teacher .opt .badge { width: 54px; flex: none; display: inline-flex; align-items: center; gap: 4px; justify-content: center; border-radius: 6px; color: #fff; font-weight: 700; padding: 5px 0; font-size: 13px; }
 body.teacher .opt .badge svg { width: 15px; height: 15px; }
@@ -78,41 +75,20 @@ body.teacher .totp-row { display: flex; gap: 16px; align-items: flex-start; flex
 body.teacher .totp-qr { background: #fff; border: 1px solid var(--line, #ddd); border-radius: 8px; padding: 6px; }
 body.teacher .totp-key { word-break: break-all; font-size: 15px; }
 body.teacher .totp-codes { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 4px 16px; padding-left: 20px; }
-body.teacher .sec-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px; max-width: 900px; }
-body.teacher .sec-box { padding: 16px; }
-body.teacher .sec-box h3 { margin: 0 0 8px; }
-body.teacher .pk-list { list-style: none; padding: 0; margin: 0 0 12px; }
-body.teacher .pk-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line, #ddd); }
+
 body.teacher .small { font-size: 13px; }
-body.teacher .invite-form { padding: 16px; display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 14px; }
-body.teacher .invite-form .field { flex: 1; min-width: 220px; margin: 0; }
-body.teacher .invite-form .small-field { flex: 0 0 130px; min-width: 0; }
-body.teacher .link-box { padding: 16px; margin-bottom: 16px; border-color: var(--accent); }
-body.teacher .link-row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
-body.teacher .link-row input { flex: 1; min-width: 260px; font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
+
 body.teacher .tag { font-size: 11px; padding: 1px 6px; border-radius: 99px; background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); font-weight: 600; }
 body.teacher .tag.off { background: color-mix(in srgb, var(--danger) 15%, transparent); color: var(--danger); }
-body.teacher tr.inactive td { opacity: .55; }
-body.teacher .user-btn { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Musikmanager */
-body.teacher .music-table th.ck, body.teacher .music-table td.ck { text-align: center; width: 112px; }
-body.teacher .music-table td.ck input { width: 20px; height: 20px; cursor: pointer; accent-color: var(--accent); }
-body.teacher .music-table tr.sep td { background: var(--bg); font-weight: 650; font-size: 13px; color: var(--muted); padding-top: 14px; }
-body.teacher .music-table input.title { font: inherit; font-weight: 600; padding: 3px 6px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--text); width: 100%; }
-body.teacher .music-table input.title:hover, body.teacher .music-table input.title:focus { border-color: var(--border); background: var(--surface); }
-body.teacher .music-table input.sec { width: 4.6em; padding: 1px 4px; font-size: 12px; }
-body.teacher .music-table button.play { width: 34px; height: 34px; padding: 0; border-radius: 50%; }
+
 body.teacher button.link { border: 0; background: none; padding: 0; color: var(--accent); font-size: 12px; text-decoration: underline; }
 body.teacher .small { font-size: 12px; }
 body.teacher label.button.disabled { opacity: .5; pointer-events: none; }
-body.teacher .scene-grid { display: flex; flex-wrap: wrap; gap: 8px; padding: 14px 16px; }
 
 /* Quiz-Ordner */
-body.teacher .quiz-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 28px 0 10px; }
-body.teacher .quiz-head h2 { margin: 0; }
-body.teacher .quiz-head h2 a { color: inherit; }
-body.teacher .quiz-head .spacer { flex: 1; }
+
 body.teacher tr.folder td a:not(.button) { color: inherit; text-decoration: none; }
 body.teacher tr.folder td a:not(.button):hover { text-decoration: underline; }
 body.teacher select.move { width: auto; max-width: 170px; padding: 6px 8px; vertical-align: middle; }
@@ -122,8 +98,7 @@ body.teacher .toast.out { opacity: 0; translate: -50% 12px; }
 body.teacher .toast.err { background: var(--danger); }
 
 /* Quiz-Editor: Formatierung (md-input), Prüfung */
-body.teacher .q.invalid { border-color: var(--danger); box-shadow: 0 0 0 1px var(--danger); }
-body.teacher .q-problems { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: -2px 0 10px; color: var(--danger); font-size: 13px; font-weight: 600; }
+
 body.teacher md-input { display: block; }
 body.teacher md-input textarea { display: block; min-height: 0; resize: none; overflow: hidden; line-height: 1.45; }
 body.teacher .md-wrap { position: relative; }
@@ -145,91 +120,37 @@ body.teacher .md-preview .lbl { display: block; font-size: 11px; text-transform:
 /* ---------------------------------------------------------------- Komfortfunktionen (Editor, Übersicht, Auswertung, Fernbedienung) */
 body.teacher .msg.warn { background: color-mix(in srgb, #d99a00 16%, transparent); color: var(--text); }
 body.teacher .msg.warn button { margin-left: 6px; }
-body.teacher .q-head b { flex: none; }
-body.teacher .q-head .spacer { flex: 1; }
-body.teacher .q-head select.kind { width: auto; padding: 4px 8px; font-size: 13px; }
-body.teacher .q-head .drag { cursor: grab; font-size: 18px; color: var(--muted); padding: 0 4px; user-select: none; }
-body.teacher .q-head .drag:active { cursor: grabbing; }
-body.teacher .drop-here { outline: 2px dashed var(--accent); outline-offset: 2px; background: color-mix(in srgb, var(--accent) 7%, var(--surface)); }
+
 body.teacher .opt .badge.order { background: var(--muted); }
-body.teacher .q-meta.estimate label { width: 220px; }
-body.teacher .q-extra { margin-top: 12px; border-top: 1px dashed var(--border); padding-top: 8px; }
-body.teacher .q-extra summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--muted); margin-bottom: 8px; }
-body.teacher .bulk-bar { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; padding: 10px 16px; margin-bottom: 14px; font-size: 14px; }
-body.teacher .bulk-bar select { width: auto; margin-left: 6px; }
-body.teacher .toolbar.add-bar { position: static; border-top: 0; flex-wrap: wrap; padding-bottom: 0; }
-body.teacher .save-status { font-size: 13px; color: var(--muted); }
-body.teacher .save-status.saved { color: var(--ok); font-weight: 600; }
-body.teacher .save-status.dirty, body.teacher .save-status.invalid { color: #b07800; }
+
 body.teacher .md-uploading { position: absolute; right: 8px; top: 6px; font-size: 12px; color: var(--accent); font-weight: 600; }
 .md-img { max-width: 100%; max-height: 40vh; height: auto; border-radius: 6px; display: block; margin: 6px auto; }
 body.teacher .md-preview .md-img { max-height: 220px; margin-left: 0; }
 
 /* Dialoge */
-body.teacher .modal-bg { position: fixed; inset: 0; z-index: 900; background: rgb(0 0 0 / .45); display: grid; place-items: center; padding: 16px; }
-body.teacher .modal { width: min(620px, 100%); max-height: 90vh; overflow: auto; padding: 18px 20px 0; box-shadow: 0 12px 40px rgb(0 0 0 / .3); }
-body.teacher .modal.wide { width: min(860px, 100%); }
-body.teacher .modal h2 { margin-top: 0; }
-body.teacher .modal .toolbar { margin-top: 12px; background: var(--surface); }
-body.teacher .pick-list { display: grid; gap: 4px; max-height: 46vh; overflow: auto; border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; margin-bottom: 8px; }
-body.teacher .pick-list label { display: flex; gap: 8px; align-items: flex-start; padding: 3px 0; cursor: pointer; }
-body.teacher .pick-list label input { margin-top: 4px; flex: none; }
-body.teacher .pick-list .pick-all { font-weight: 600; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
-body.teacher .pick-list .ai-q { border-bottom: 1px solid var(--border); padding: 6px 0; }
-body.teacher .ok-text { color: var(--ok); font-weight: 600; }
+
 body.teacher label.radio { display: flex; gap: 8px; align-items: center; margin: 6px 0; cursor: pointer; }
-body.teacher .remote-qr { display: grid; place-items: center; }
-body.teacher .remote-qr img { width: 240px; height: 240px; }
-body.teacher .imp-row { display: flex; gap: 8px; align-items: flex-end; }
 
 /* Übersicht */
 body.teacher input.search { width: 230px; }
-body.teacher .quiz-head select { width: auto; }
+
 body.teacher .pill-s { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 99px; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); font-weight: 600; white-space: nowrap; }
-body.teacher .pin-s { font-family: ui-monospace, Consolas, monospace; font-size: 16px; letter-spacing: .05em; }
-body.teacher .course-pin { margin: -4px 0 10px; font-size: 14px; }
-body.teacher .course-pin button.link { font-size: 14px; }
-body.teacher tr.clickable { cursor: pointer; }
-body.teacher tr.clickable a { color: inherit; }
+
 body.teacher tr[draggable=true] { cursor: grab; }
-body.teacher details.scene-box { margin-top: 16px; }
-body.teacher details.scene-box summary { cursor: pointer; padding: 10px 16px; }
-body.teacher details.scene-box summary h2 { display: inline; margin: 0; font-size: 15px; }
-body.teacher .shared-list { padding-left: 22px; }
-body.teacher .shared-list li { margin: 3px 0; }
 
 /* Auswertung einer Runde */
-body.teacher .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
-body.teacher .kpi { padding: 12px 16px; display: flex; flex-direction: column; }
-body.teacher .kpi b { font-size: 22px; }
-body.teacher .kpi b small { font-size: 13px; color: var(--muted); font-weight: 500; }
-body.teacher .kpi span { color: var(--muted); font-size: 13px; }
-body.teacher .hard-list { padding: 10px 16px; }
-body.teacher .hard { display: flex; gap: 12px; align-items: baseline; padding: 4px 0; }
+
 body.teacher .pct { font-weight: 700; color: var(--ok); min-width: 3.6em; display: inline-block; }
 body.teacher .pct.low { color: var(--danger); }
 body.teacher .sq { padding: 12px 16px; margin-bottom: 10px; break-inside: avoid; }
 body.teacher .sq.skipped { opacity: .6; }
-body.teacher .sq-head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
-body.teacher .sq-head .spacer { flex: 1; }
-body.teacher .sq-text { margin: 6px 0 8px; }
-body.teacher .sq-bars { display: grid; gap: 4px; }
-body.teacher .sq-bar { display: grid; grid-template-columns: 54px minmax(120px, 2fr) 3fr 2.5em; gap: 8px; align-items: center; font-size: 14px; }
-body.teacher .sq-bar.ok .txt { font-weight: 650; color: var(--ok); }
-body.teacher .sq-bar .badge { display: inline-flex; align-items: center; gap: 4px; justify-content: center; border-radius: 6px; color: #fff; font-weight: 700; padding: 2px 0; font-size: 12px; }
-body.teacher .sq-bar .badge svg { width: 13px; height: 13px; }
-body.teacher .sq-bar .track { height: 12px; background: var(--row-hover); border-radius: 99px; overflow: hidden; }
-body.teacher .sq-bar .track i { display: block; height: 100%; border-radius: 99px; }
-body.teacher .sq-bar .n { text-align: right; font-variant-numeric: tabular-nums; }
-body.teacher .sq-bar .c0 { background: #6d3fd6; } body.teacher .sq-bar .c1 { background: #0b7f74; } body.teacher .sq-bar .c2 { background: #f5b02a; color: #1b1340; }
-body.teacher .sq-bar .c3 { background: #d12c55; } body.teacher .sq-bar .c4 { background: #1f63d6; } body.teacher .sq-bar .c5 { background: #8cc63f; color: #1b1340; }
-body.teacher .sq-order { margin: 4px 0; }
+
 @media print {
   body.teacher header.top, body.teacher .no-print, body.teacher .quiz-head button, body.teacher .quiz-head .button { display: none !important; }
   body.teacher { background: #fff; color: #000; }
   body.teacher main { margin: 0; max-width: none; }
   body.teacher .box { border-color: #bbb; }
-  body.teacher .sq-bar * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+
 }
 
 /* Fernbedienung (Handy der Lehrperson; body hat zusätzlich die Klasse teacher) */

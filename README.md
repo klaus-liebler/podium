@@ -65,7 +65,7 @@ Live-Quiz mit Leinwand (3D-Welt, Musik), Handy-Teilnahme per QR-Code, Dozentenbe
 ## Voraussetzungen
 
 - .NET SDK 11, Node.js 22+
-- Nach dem Klonen einmal `git submodule update --init` (gemeinsame Bausteine in `extern/webkern`, MIT: Tastaturbefehle)
+- Nach dem Klonen einmal `git submodule update --init` (gemeinsame Bausteine in `extern/webkern`, MIT: Befehlssuche und Tastaturbefehle)
 - Der Single-File-Build nutzt `@klaus-liebler/vite-firmware-single-file` aus
   [klaus-liebler/npm-packages](https://github.com/klaus-liebler/npm-packages) per `file:`-Verweis. Erwartete Ordnerstruktur:
 
@@ -78,7 +78,7 @@ Live-Quiz mit Leinwand (3D-Welt, Musik), Handy-Teilnahme per QR-Code, Dozentenbe
 ## Starten
 
 ```powershell
-cd web; npm install; npm run build   # baut die Oberfläche nach ../wwwroot (index.html + index.html.br)
+cd web; npm install; npm run build   # baut Spiel/Leinwand/Handy nach ../wwwroot (index.html + .br) und dozent.js/dozent.css
 cd ..; dotnet run                    # http://localhost:5158 – lauscht auf allen Netzwerkschnittstellen
                                      # erster Aufruf: Ersteinrichtung legt das Admin-Konto an
 ```
@@ -97,18 +97,20 @@ Entwicklung mit Hot-Reload: Backend per `dotnet run` starten, dann `cd web; npm 
 | `Game/` | Spiellogik (in-memory), SignalR-Hub, Zustandsobjekte für Leinwand/Handy, DirectMode |
 | `Import/QuizImport.cs` | Kahoot-Link, Kahoot-/Podium-JSON, Kahoot-Tabellenvorlage (.xlsx), CSV |
 | `Data/` | EF Core + SQLite (`podium.db`): Quizze, gespielte Runden, Direktfragen (anonym) |
-| `web/` | Vite + Lit + TypeScript, Single-File-Build (`@klaus-liebler/vite-firmware-single-file`), Three.js tree-geshaked |
+| `Oberflaeche/` | Dozentenbereich in Blazor (Server, Radzen): Meine Quizze mit Ordnern, Editor, Musik, Papierkorb, Auswertung, geteiltes Quiz, Mein Konto, Benutzer, Hilfe; Alles-Suche (`Allessuche.cs`) |
+| `web/` | Leinwand, Handy, Fernbedienung, Anmeldung: Vite + Lit + TypeScript, Single-File-Build (`@klaus-liebler/vite-firmware-single-file`), Three.js tree-geshaked |
 | `web/src/three/stage.ts` | gemeinsame 3D-Welt (Lobby → Fragen → Podest) |
 | `web/src/audio/engine.ts` | Musik-Decks mit Crossfade, Stoppuhr-Ticken, Spannungskurve, Fanfaren, Effekte |
 | `web/public/music/` | CC0-/gemeinfreie Musik (`tracks.json` ordnet Stücke den Stimmungen und Welten zu, Quellen in `CREDITS.md`) |
 | `docs/suno-songs.md` | Texte und Stilbeschreibungen der Suno-Stücke für die Siegerehrung (inkl. Entwürfe) |
 | `web/public/models/` | CC0-3D-Modelle von Kenney (Figuren, Natur, Stadt, Weltraum, Arena, Möbel) |
 | `web/src/three/themes/` | 3D-Welten: Gameshow-Studio, Campus-Insel, Weltraum-Arena, Stadion, Apfelwiese, Osnabrück, Ruhige Bühne (ohne Bewegung und Effekte, für alle, die es ruhiger mögen) |
-| `Music/MusicApi.cs`, `web/src/views/music-view.ts` | Musikmanager: Musik je Abschnitt (Warteraum, Fragestellung, Lösung & Statistik, Siegerehrung) pro Konto, eigene Uploads (`musik/` neben der Datenbank, Pfad per `MusicPath`) |
+| `Music/MusicApi.cs`, `Oberflaeche/Seiten/MusikSeite.razor` | Musikmanager: Musik je Abschnitt (Warteraum, Fragestellung, Lösung & Statistik, Siegerehrung) pro Konto, eigene Uploads (`musik/` neben der Datenbank, Pfad per `MusicPath`) |
 | `web/src/views/preview-sim.ts` | Szenen-Vorschau für Admins: spielt eine Runde mit 20 Beispielteilnehmenden lokal durch |
 | `Teaching/TeachingApi.cs` | Bilder in Fragen (`bilder/` neben der Datenbank, Pfad per `MediaPath`), Papierkorb, Teilen per Link, Direktfragen-Vorlagen, Auswertung gespielter Runden (inkl. CSV), offene Räume und Fernbedienung, Kurs-PINs |
 | `Teaching/AiApi.cs` | KI-Vorschläge (Claude) aus Text oder PDF; Schlüssel je Konto unter „Mein Konto“ (verschlüsselt), optional ein Server-Schlüssel `Ai__ApiKey` |
-| `web/src/views/remote-view.ts`, `session-view.ts`, `shared-view.ts` | Fernbedienung, Auswertung einer Runde, geteiltes Quiz |
+| `web/src/views/remote-view.ts` | Fernbedienung |
+| `web/src/dozent-global.ts` → `wwwroot/dozent.js` | Brücke für den Blazor-Dozentenbereich: Markdown-Darstellung und -Eingabe (`md-input`), Passkeys, Musik-Vorhören, Entwürfe |
 | `deploy/` | Bereitstellung auf liebler.iui.hs-osnabrueck.de (systemd, nginx-Schema `liebler.d/`, Sicherung) |
 
 ## Anmeldung
@@ -137,30 +139,45 @@ ersten Login automatisch ein Konto (wie bisher, nur mit passender `eduPersonScop
 
 Betrieb unter einem Unterpfad: `PathBase=/podium`, `PublicBaseUrl=https://…/podium`. Server-Bereitstellung: [deploy/README.md](deploy/README.md).
 
-## Routen (Hash)
+## Adressen
 
-`#/` Dozentenbereich · `#/folder/<id>` Ordner · `#/trash` Papierkorb · `#/edit/<id>` Editor · `#/host/<pin>/<key>` Leinwand · `#/remote/<pin>` Fernbedienung (mit Anmeldung) · `#/join/<pin>` Handy · `#/ask/<pin>` anonyme Live-Fragerunde · `#/session/<id>` Auswertung · `#/shared/<token>` geteiltes Quiz · `#/music` Musikmanager · `#/music/quiz/<id>` Musik je Quiz · `#/preview/<welt>` Szenen-Vorschau (Admin) · `#/login` · `#/invite/<token>` · `#/account` · `#/users`
+Dozentenbereich (Blazor): `/dozent` Meine Quizze · `/dozent/ordner/<id>` · `/dozent/quiz/neu` · `/dozent/quiz/<id>?frage=<n>` Editor ·
+`/dozent/musik` · `/dozent/musik/quiz/<id>` · `/dozent/papierkorb` · `/dozent/auswertung/<id>` · `/dozent/geteilt/<token>` ·
+`/dozent/konto` · `/dozent/benutzer` (Admin) · `/dozent/hilfe`
 
-Editor: Strg+S speichert, Enter in einer Antwort springt zur nächsten (Umschalt+Enter = neue Zeile), Bilder per Strg+V oder Hineinziehen.
+Spiel (Lit, Hash): `#/host/<pin>/<key>` Leinwand · `#/remote/<pin>` Fernbedienung (mit Anmeldung) · `#/join/<pin>` Handy ·
+`#/ask/<pin>` anonyme Live-Fragerunde · `#/preview/<welt>` Szenen-Vorschau (Admin, öffnet in neuem Tab) · `#/login` · `#/invite/<token>`
 
-## Tastaturbefehle im Dozentenbereich
+Die früheren Hash-Adressen des Dozentenbereichs (`#/`, `#/folder/…`, `#/edit/…`, `#/trash`, `#/music…`, `#/session/…`,
+`#/shared/…`, `#/account`, `#/users`) leiten auf die neuen Adressen um, Lesezeichen bleiben gültig. Nach der Anmeldung führt
+`#/zu/dozent/…` zurück zur angefragten Seite.
 
-Jede Ansicht des Dozentenbereichs hat eine feste Nummer: **Alt gedrückt halten, Nummer auf der oberen Ziffernreihe tippen, Alt
-loslassen** (Esc bricht ab; Ziffernblock ausgenommen; nicht, solange ein Eingabefeld den Fokus hat). **?** zeigt die Übersicht.
-Die Nummer steht auch im Tooltip der Kopfzeile.
+Editor: Strg+S speichert (zusätzlich automatisch nach kurzer Pause, Entwurf im Browser), Enter in einer Antwort springt zur
+nächsten (Umschalt+Enter = neue Zeile), Bilder per Strg+V oder Hineinziehen. „👁 Welt ansehen“ speichert und öffnet die Vorschau.
+
+## Alles-Suche und Tastaturbefehle im Dozentenbereich
+
+**Strg+K** springt in die Alles-Suche in der Seitenleiste. Sie findet zuerst **Befehle** (Ansichten mit Stichwörtern, unscharf, nur
+erlaubte), dann die eigenen **Quizze**, **Fragen** (öffnet den Editor bei dieser Frage), Ordner und Auswertungen.
+
+Jede Ansicht hat eine feste Nummer: **Alt gedrückt halten, Nummer auf der oberen Ziffernreihe tippen, Alt loslassen**
+(Esc bricht ab; Ziffernblock ausgenommen; nicht, solange ein Eingabefeld den Fokus hat). **?** zeigt die Übersicht.
+Die Nummer steht auch im Tooltip des Menüs.
 
 | Kürzel | Ansicht |
 |---|---|
-| Alt+1 | Meine Quizze (`#/`) |
-| Alt+2 | Neues Quiz (`#/edit/new`) |
-| Alt+3 | Musik (`#/music`) |
-| Alt+4 | Papierkorb (`#/trash`) |
-| Alt+5 | Mein Konto (`#/account`) |
-| Alt+6 | Benutzer (`#/users`, nur Admins) |
+| Alt+1 | Meine Quizze (`/dozent`) |
+| Alt+2 | Neues Quiz (`/dozent/quiz/neu`) |
+| Alt+3 | Musik (`/dozent/musik`) |
+| Alt+4 | Papierkorb (`/dozent/papierkorb`) |
+| Alt+5 | Mein Konto (`/dozent/konto`) |
+| Alt+6 | Benutzer (`/dozent/benutzer`, nur Admins) |
+| Alt+7 | Hilfe (`/dozent/hilfe`) |
 | ? | Übersicht aller Kürzel |
 
-Leinwand, Handy, Fernbedienung und Anmeldung bleiben ohne diese Kürzel. Quelle: `Auth/PodiumBefehle.cs` (Nummern nie umnummerieren),
-`web/src/core/kuerzel.ts`, Daten unter `/api/webkern`; Unter Linux belegen Firefox und Chrome Alt+Ziffer teils selbst (Tab-Wechsel).
+Leinwand, Handy, Fernbedienung und Anmeldung bleiben ohne diese Kürzel. Quelle: `Oberflaeche/Layout/Hauptmenue.cs` und
+`Auth/PodiumBefehle.cs` (Nummern nie umnummerieren; ein Test prüft, dass jede Seite eine Nummer hat). Unter Linux belegen
+Firefox und Chrome Alt+Ziffer teils selbst (Tab-Wechsel).
 
 ## Leinwand-Tastatur
 
