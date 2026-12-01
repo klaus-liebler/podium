@@ -1,0 +1,19 @@
+@page "/dozent/hilfe"
+@attribute [Authorize]
+
+<PageTitle>Hilfe und Tastenkürzel · Podium</PageTitle>
+
+<h1>Hilfe und Tastenkürzel</h1>
+<section class="pd-karte">
+    <h2>Alles-Suche</h2>
+    <p><kbd>Strg</kbd>+<kbd>K</kbd> springt von überall in die Suche oben. Sie findet Ansichten (Gruppe „Befehle“), Quizze, einzelne Fragen,
+        Ordner und Auswertungen – nur aus Ihrem eigenen Konto, ohne Rücksicht auf Groß-/Kleinschreibung, Umlaute und kleine Tippfehler.
+        Ein Treffer auf eine Frage öffnet den Editor an dieser Frage.</p>
+</section>
+<section class="pd-karte">
+    <h2>Ihre Tastenkürzel</h2>
+    <p>Jede Ansicht hat eine feste Nummer: <kbd>Alt</kbd> gedrückt halten, Nummer auf der oberen Ziffernreihe tippen, <kbd>Alt</kbd>
+        loslassen; <kbd>Esc</kbd> bricht ab. <kbd>?</kbd> zeigt diese Liste auf jeder Seite des Dozentenbereichs. Leinwand, Handy und
+        Fernbedienung haben eigene Tasten.</p>
+    <KuerzelUebersicht Klasse="pd-tabelle" />
+</section>

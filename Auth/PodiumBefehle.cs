@@ -1,31 +1,34 @@
+using Podium.Oberflaeche.Layout;
+
 using Webkern.Oberflaeche.Befehle;
 
 namespace Podium.Auth;
 
 /// <summary>
-/// Tastaturbefehle des Dozentenbereichs (webkern): Jede Ansicht hat eine feste Nummer – Alt gedrückt halten, Nummer tippen, Alt loslassen.
-/// Keine Befehlssuche (Vorgabe für Podium). Die Oberfläche holt die erlaubten Nummern über <c>/api/webkern</c> und bindet
-/// <c>webkern.js</c> nur in den Ansichten des Dozentenbereichs ein; Leinwand, Handy und Fernbedienung bleiben ohne Kürzel.
-/// Nummern fest vergeben, nie umnummerieren.
+/// Befehle des Dozentenbereichs (webkern): Alles-Suche (Gruppe „Befehle“ vor Quizzen, Fragen und Ordnern) und Alt+Nummer für jede
+/// Ansicht (Menü und Nummern in <see cref="Hauptmenue"/>). Strg+K springt in die Alles-Suche. Leinwand, Handy und Fernbedienung
+/// (Lit, „/#/…“) bleiben ohne Kürzel; die Lit-Oberfläche holt ihre Nummern über <see cref="Endpunkt"/>.
 /// </summary>
 public static class PodiumBefehle
 {
     public const string Endpunkt = "/api/webkern";
 
+    public const string Suchfeld = "#pd-allessuche";
+
     public static void Registrieren(BefehlsBauer b)
     {
         ArgumentNullException.ThrowIfNull(b);
-        b.Bereich("Dozentenbereich", g => g
-            .Ansicht("Meine Quizze", "#/", "übersicht ordner kurse quiz", nummer: 1)
-            .Formular("Neues Quiz", "#/edit/new", "quiz anlegen erstellen editor", nummer: 2)
-            .Ansicht("Musik", "#/music", "musik lieder hochladen", nummer: 3)
-            .Ansicht("Papierkorb", "#/trash", "gelöscht wiederherstellen", nummer: 4)
-            .Ansicht("Mein Konto", "#/account", "passwort zweiter faktor passkey", nummer: 5)
-            .Ansicht("Benutzer", "#/users", "konten einladungen verwalten", richtlinie: AuthApi.AdminPolicy, nummer: 6));
+        b.Suchfeld(Suchfeld, "Strg+K");
+        foreach (var p in Hauptmenue.Punkte)
+        {
+            b.Ansicht(p.Titel, p.Ziel, p.Stichwoerter, p.Gruppe, richtlinie: p.NurAdmin ? AuthApi.AdminPolicy : null, nummer: p.Nummer);
+        }
 
-        // Routen der Oberfläche (main.ts) ohne eigene Nummer
-        b.Ausnehmen("folder", "Ordner einer Liste (#/folder/<id>), erreichbar aus „Meine Quizze“")
-            .Ausnehmen("session", "Auswertung einer Runde (#/session/<id>), erreichbar aus „Meine Quizze“")
+        b.Aktion("Tastenkürzel anzeigen", "webkern:kuerzel", "tastatur kürzel tastenkürzel übersicht", "Konto");
+
+        // Routen der Lit-Oberfläche (main.ts) ohne eigene Nummer
+        b.Ausnehmen("folder", "Ordner einer Liste (#/folder/<id>), erreichbar aus „Meine Quizze“ und der Alles-Suche")
+            .Ausnehmen("session", "Auswertung einer Runde (#/session/<id>), erreichbar aus „Meine Quizze“ und der Alles-Suche")
             .Ausnehmen("host", "Leinwand (Spielbereich)")
             .Ausnehmen("preview", "Szenen-Vorschau auf der Leinwand (Spielbereich)")
             .Ausnehmen("join", "Handy der Teilnehmenden (Spielbereich)")
@@ -33,6 +36,10 @@ public static class PodiumBefehle
             .Ausnehmen("remote", "Fernbedienung auf dem Handy der Lehrperson")
             .Ausnehmen("login", "Anmeldeseite")
             .Ausnehmen("invite", "nur über den Einladungslink mit Token")
-            .Ausnehmen("shared", "nur über den Freigabelink mit Token");
+            .Ausnehmen("shared", "nur über den Freigabelink mit Token")
+            .Ausnehmen("zu", "Rücksprung nach der Anmeldung auf eine Seite des Dozentenbereichs");
+
+        // Blazor-Seiten ohne eigene Nummer
+        b.Ausnehmen("/dozent", "Einstieg, leitet zu „Meine Quizze“");
     }
 }

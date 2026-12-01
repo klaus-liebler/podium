@@ -1,0 +1,224 @@
+/* Dozentenbereich (Blazor, /dozent…): schlichtes Layout mit Seitenleiste wie in den Verwaltungssystemen, Farben wie die Lit-Oberfläche. */
+:root {
+    --pd-lila: #4f3aa0;
+    --pd-lila-hell: #ece8fb;
+    --pd-text: #1b1340;
+    --pd-leise: #6b6585;
+    --pd-rand: #ddd8ee;
+    --pd-grund: #f6f5fb;
+    --webkern-markiert: var(--pd-lila-hell);
+}
+
+body.pd {
+    margin: 0;
+    background: var(--pd-grund);
+    color: var(--pd-text);
+    font-family: system-ui, "Segoe UI", Roboto, sans-serif;
+}
+
+.pd-app {
+    display: grid;
+    grid-template-columns: 220px 1fr;
+    min-height: 100vh;
+}
+
+.pd-seite {
+    padding: 1rem 0.75rem;
+    border-right: 1px solid var(--pd-rand);
+    background: #fff;
+}
+
+.pd-marke {
+    display: flex;
+    flex-direction: column;
+    margin: 0 0.5rem 1rem;
+    color: var(--pd-text);
+    text-decoration: none;
+}
+
+.pd-marke b {
+    font-size: 1.3rem;
+}
+
+.pd-marke span,
+.pd-leise {
+    color: var(--pd-leise);
+    font-size: 0.85rem;
+}
+
+.pd-gruppe {
+    margin: 1rem 0.5rem 0.25rem;
+    color: var(--pd-leise);
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.pd-nav a {
+    display: block;
+    padding: 0.4rem 0.5rem;
+    border-radius: 6px;
+    color: var(--pd-text);
+    text-decoration: none;
+}
+
+.pd-nav a:hover,
+.pd-nav a.an {
+    background: var(--pd-lila-hell);
+}
+
+.pd-kopf {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.6rem 1.25rem;
+    border-bottom: 1px solid var(--pd-rand);
+    background: #fff;
+}
+
+.pd-wer {
+    margin-left: auto;
+    color: var(--pd-leise);
+}
+
+.pd-inhalt {
+    padding: 1.25rem;
+    max-width: 1100px;
+}
+
+.pd-inhalt h1 {
+    margin-top: 0;
+    font-size: 1.5rem;
+}
+
+.pd-karte {
+    margin-bottom: 1rem;
+    padding: 1rem 1.25rem;
+    border: 1px solid var(--pd-rand);
+    border-radius: 10px;
+    background: #fff;
+}
+
+.pd-karte h2 {
+    margin-top: 0;
+    font-size: 1.1rem;
+}
+
+.pd-knopf {
+    padding: 0.4rem 0.9rem;
+    border: 1px solid var(--pd-lila);
+    border-radius: 6px;
+    background: var(--pd-lila);
+    color: #fff;
+    font: inherit;
+    cursor: pointer;
+}
+
+.pd-knopf.leise {
+    background: #fff;
+    color: var(--pd-lila);
+}
+
+.pd-tabelle {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.pd-tabelle th,
+.pd-tabelle td {
+    padding: 0.35rem 0.5rem;
+    border-bottom: 1px solid var(--pd-rand);
+    text-align: left;
+}
+
+kbd {
+    display: inline-block;
+    min-width: 1.3em;
+    padding: 0 0.35em;
+    border: 1px solid var(--pd-rand);
+    border-bottom-width: 2px;
+    border-radius: 4px;
+    background: #fff;
+    font-family: inherit;
+    font-size: 0.85em;
+    text-align: center;
+}
+
+.pd-suche {
+    position: relative;
+    flex: 1 1 26rem;
+    max-width: 34rem;
+}
+
+.pd-suche input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 0.45rem 0.7rem;
+    border: 1px solid var(--pd-rand);
+    border-radius: 8px;
+    font: inherit;
+}
+
+.pd-suche-liste {
+    position: absolute;
+    z-index: 1000;
+    top: calc(100% + 4px);
+    left: 0;
+    right: 0;
+    max-height: 70vh;
+    overflow: auto;
+    padding: 0.25rem 0;
+    border: 1px solid var(--pd-rand);
+    border-radius: 8px;
+    background: #fff;
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.15);
+}
+
+.pd-suche-gruppe {
+    padding: 0.4rem 0.75rem 0.15rem;
+    color: var(--pd-leise);
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: uppercase;
+}
+
+.pd-treffer {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    padding: 0.35rem 0.75rem;
+    color: var(--pd-text);
+    text-decoration: none;
+}
+
+.pd-treffer small {
+    color: var(--pd-leise);
+}
+
+.pd-treffer kbd {
+    margin-left: auto;
+}
+
+.pd-treffer.markiert,
+.pd-treffer:hover {
+    background: var(--pd-lila-hell);
+}
+
+.pd-suche-hinweis,
+.pd-suche-liste > .pd-leise {
+    padding: 0.35rem 0.75rem;
+    color: var(--pd-leise);
+    font-size: 0.8rem;
+}
+
+@media (max-width: 720px) {
+    .pd-app {
+        grid-template-columns: 1fr;
+    }
+
+    .pd-seite {
+        border-right: 0;
+        border-bottom: 1px solid var(--pd-rand);
+    }
+}

@@ -1,0 +1,15 @@
+@* Abgelaufene Sitzung in einer offenen Seite: zur Anmeldung (Lit, #/login) und danach zurück auf diese Seite. *@
+@inject NavigationManager Navigation
+
+<p>Bitte anmelden …</p>
+
+@code {
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender)
+        {
+            var pfad = "/" + Navigation.ToBaseRelativePath(Navigation.Uri);
+            Navigation.NavigateTo("#/login?next=" + Uri.EscapeDataString("#/zu" + pfad), forceLoad: true);
+        }
+    }
+}

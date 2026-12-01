@@ -1,0 +1,21 @@
+@* Links aus dem Dozentenbereich auf die Lit-Oberfläche (/#/…): der Router kennt sie nicht, also lädt der Browser die Seite selbst. *@
+@inject NavigationManager Navigation
+
+@if (imDozentenbereich)
+{
+    <h1>Seite nicht gefunden</h1>
+    <p><a href="dozent">Zur Übersicht</a></p>
+}
+
+@code {
+    private bool imDozentenbereich = true;
+
+    protected override void OnParametersSet()
+    {
+        imDozentenbereich = Navigation.ToBaseRelativePath(Navigation.Uri).StartsWith("dozent", StringComparison.Ordinal);
+        if (!imDozentenbereich)
+        {
+            Navigation.NavigateTo(Navigation.Uri, forceLoad: true);
+        }
+    }
+}

@@ -1,0 +1,83 @@
+@inherits LayoutComponentBase
+@inject Webkern.Oberflaeche.Befehle.Befehlsregister Befehle
+
+<RadzenComponents />
+<WebkernKuerzel />
+
+<div class="pd-app">
+    <aside class="pd-seite">
+        <a class="pd-marke" href="dozent"><b>Podium</b><span>Dozentenbereich</span></a>
+        <nav class="pd-nav" aria-label="Hauptnavigation">
+            @foreach (var gruppe in Sichtbar.GroupBy(p => p.Gruppe))
+            {
+                <div class="pd-gruppe">@gruppe.Key</div>
+                @foreach (var p in gruppe)
+                {
+                    <NavLink href="@p.Ziel" Match="NavLinkMatch.All" ActiveClass="an" title="@Befehle.Tooltip(p.Ziel)" aria-keyshortcuts="@Befehle.Aria(p.Ziel)">@p.Titel</NavLink>
+                }
+            }
+        </nav>
+    </aside>
+    <div class="pd-haupt">
+        <header class="pd-kopf">
+            <AllesSuchfeld />
+            <span class="pd-wer">@name</span>
+            <button type="button" class="pd-knopf leise" @onclick="AbmeldenAsync">Abmelden</button>
+        </header>
+        <main class="pd-inhalt">
+            <ErrorBoundary @ref="fehlergrenze">
+                <ChildContent>@Body</ChildContent>
+                <ErrorContent>
+                    <section class="pd-karte" role="alert">
+                        <h1>Da ist etwas schiefgelaufen</h1>
+                        <p>Bitte die Seite neu laden; gespeicherte Daten sind nicht betroffen.</p>
+                    </section>
+                </ErrorContent>
+            </ErrorBoundary>
+        </main>
+    </div>
+</div>
+
+@code {
+    private ErrorBoundary? fehlergrenze;
+    private string name = "";
+    private bool admin;
+
+    [CascadingParameter]
+    private Task<AuthenticationState>? Anmeldung { get; set; }
+
+    [Inject]
+    private NavigationManager Navigation { get; set; } = default!;
+
+    [Inject]
+    private IJSRuntime JS { get; set; } = default!;
+
+    private IEnumerable<Menuepunkt> Sichtbar => Hauptmenue.Punkte.Where(p => !p.NurAdmin || admin);
+
+    protected override void OnParametersSet() => fehlergrenze?.Recover();
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Anmeldung is not null)
+        {
+            var u = (await Anmeldung).User;
+            name = u.Identity?.Name ?? "";
+            admin = u.HasClaim(PodiumIdentity.AdminClaim, "true");
+        }
+    }
+
+    /// <summary>Abmelden über die API (wie in der Lit-Oberfläche), danach zur Anmeldeseite.</summary>
+    private async Task AbmeldenAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("fetch", "api/auth/logout", new { method = "POST", credentials = "same-origin" });
+        }
+        catch (JSException)
+        {
+            // Abmelden schlug fehl: trotzdem zur Anmeldeseite
+        }
+
+        Navigation.NavigateTo("#/login", forceLoad: true);
+    }
+}

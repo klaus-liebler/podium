@@ -1,0 +1,136 @@
+@*
+    Alles-Suche in der Kopfzeile: zuerst Befehle (Ansichten, mit Alt+Nummer), dann Quizze, Fragen, Ordner und Auswertungen – nur aus dem
+    eigenen Konto, fehlertolerant. Strg+K springt hinein (webkern.js), ↑ ↓ wählen, Enter öffnet, Esc schließt.
+*@
+@implements IDisposable
+@inject Webkern.Oberflaeche.Suche.BefehlsSuche Befehlssuche
+@inject Allessuche Suche
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+
+<div class="pd-suche" role="search" @onfocusout="ZuklappenSpaeter">
+    <input id="pd-allessuche" type="search" @bind="text" @bind:event="oninput" @bind:after="SuchenVerzoegert" @onkeydown="TasteAsync"
+           autocomplete="off" role="combobox" aria-expanded="@(offen ? "true" : "false")" aria-controls="pd-allessuche-liste"
+           aria-keyshortcuts="Control+K" aria-label="Alles suchen: Quizze, Fragen, Ordner, Auswertungen und Befehle"
+           aria-activedescendant="@(offen && liste.Count > 0 ? $"pd-treffer-{markiert}" : null)"
+           placeholder="Quiz, Frage, Ordner oder Befehl suchen … (Strg+K)" />
+    @if (offen && !string.IsNullOrWhiteSpace(text))
+    {
+        <div class="pd-suche-liste" id="pd-allessuche-liste" role="listbox">
+            @if (liste.Count == 0)
+            {
+                <div class="pd-leise">@(fertig ? "Nichts gefunden." : "Suche …")</div>
+            }
+            @foreach (var gruppe in liste.Select((t, i) => (t, i)).GroupBy(x => x.t.Gruppe))
+            {
+                <div class="pd-suche-gruppe">@gruppe.Key</div>
+                @foreach (var (t, i) in gruppe)
+                {
+                    <a id="@($"pd-treffer-{i}")" href="@(t.Aktion is null ? t.Ziel : "")" role="option" class="pd-treffer @(i == markiert ? "markiert" : "")"
+                       aria-selected="@(i == markiert ? "true" : "false")" @onmousedown="() => OeffnenAsync(t)" @onmousedown:preventDefault @onclick:preventDefault>
+                        <span>@t.Titel</span>
+                        @if (t.Zusatz is { Length: > 0 })
+                        {
+                            <small>@t.Zusatz</small>
+                        }
+                        @if (t.Kuerzel is { } k)
+                        {
+                            <kbd>@k.Replace("+", " ", StringComparison.Ordinal)</kbd>
+                        }
+                    </a>
+                }
+            }
+            <div class="pd-suche-hinweis"><kbd>↑</kbd> <kbd>↓</kbd> wählen · <kbd>Enter</kbd> öffnen · <kbd>Esc</kbd> schließen · <kbd>?</kbd> alle Kürzel</div>
+        </div>
+    }
+</div>
+
+@code {
+    private sealed record Eintrag(string Gruppe, string Titel, string? Zusatz, string Ziel, string? Aktion, string? Kuerzel);
+
+    private string text = "";
+    private bool offen, fertig;
+    private int markiert;
+    private List<Eintrag> liste = [];
+    private CancellationTokenSource? verzoegerung;
+
+    [CascadingParameter]
+    private Task<AuthenticationState>? Anmeldung { get; set; }
+
+    private async Task SuchenVerzoegert()
+    {
+        verzoegerung?.Cancel();
+        verzoegerung?.Dispose();
+        verzoegerung = new CancellationTokenSource();
+        var token = verzoegerung.Token;
+        fertig = false;
+        offen = true;
+        try
+        {
+            await Task.Delay(200, token);
+            var nutzer = Anmeldung is null ? new ClaimsPrincipal() : (await Anmeldung).User;
+            var befehle = await Befehlssuche.SuchenAsync(text, nutzer, 5, token);
+            var daten = nutzer.Identity?.IsAuthenticated == true ? await Suche.SuchenAsync(text, nutzer.UserId(), abbruch: token) : [];
+            liste =
+            [
+                .. befehle.Select(b => new Eintrag("Befehle", b.Befehl.Titel, b.Befehl.Bereich, b.Befehl.Ziel ?? "", b.Befehl.Aktion, b.Befehl.KuerzelText)),
+                .. daten.Select(d => new Eintrag(d.Gruppe, d.Titel, d.Zusatz, d.Ziel, null, null)),
+            ];
+            markiert = 0;
+            fertig = true;
+        }
+        catch (OperationCanceledException)
+        {
+            // es wird noch getippt
+        }
+    }
+
+    private async Task TasteAsync(KeyboardEventArgs e)
+    {
+        switch (e.Key)
+        {
+            case "ArrowDown": markiert = Math.Min(markiert + 1, Math.Max(liste.Count - 1, 0)); offen = true; break;
+            case "ArrowUp": markiert = Math.Max(markiert - 1, 0); break;
+            case "Escape": offen = false; break;
+            case "Enter" when liste.Count > 0: await OeffnenAsync(liste[Math.Clamp(markiert, 0, liste.Count - 1)]); break;
+        }
+    }
+
+    private async Task OeffnenAsync(Eintrag t)
+    {
+        offen = false;
+        text = "";
+        if (t.Aktion is { } aktion)
+        {
+            try
+            {
+                await JS.InvokeVoidAsync("webkern.ausfuehren", aktion);
+            }
+            catch (JSException)
+            {
+                // webkern.js nicht geladen
+            }
+            catch (JSDisconnectedException)
+            {
+                // Verbindung schon weg
+            }
+
+            return;
+        }
+
+        // Lit-Ansichten (#/…) lädt der Browser neu, Blazor-Seiten öffnet der Router
+        Navigation.NavigateTo(t.Ziel, forceLoad: t.Ziel.StartsWith('#'));
+    }
+
+    private async Task ZuklappenSpaeter()
+    {
+        await Task.Delay(200);
+        offen = false;
+    }
+
+    public void Dispose()
+    {
+        verzoegerung?.Cancel();
+        verzoegerung?.Dispose();
+    }
+}

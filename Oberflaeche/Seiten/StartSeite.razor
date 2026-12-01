@@ -1,0 +1,17 @@
+@page "/dozent"
+@attribute [Authorize]
+@inject NavigationManager Navigation
+
+@* Einstieg in den Dozentenbereich. „Meine Quizze“ ist noch in der Lit-Oberfläche (#/); wird mit Schritt 3 der Blazor-Umstellung ersetzt. *@
+<PageTitle>Podium</PageTitle>
+<p>Weiter zu „Meine Quizze“ …</p>
+
+@code {
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender)
+        {
+            Navigation.NavigateTo("#/", forceLoad: true);
+        }
+    }
+}

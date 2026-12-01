@@ -38,7 +38,19 @@ public static class AuthApi
                 o.ExpireTimeSpan = TimeSpan.FromHours(12);
                 o.SlidingExpiration = true;
                 // API: 401/403 statt Weiterleitung auf eine Login-Seite
-                o.Events.OnRedirectToLogin = ctx => { ctx.Response.StatusCode = 401; return Task.CompletedTask; };
+                o.Events.OnRedirectToLogin = ctx =>
+                {
+                    // Seiten des Dozentenbereichs (Blazor, /dozent…): zur Anmeldung und danach zurück; API: 401
+                    if (ctx.Request.Path.StartsWithSegments("/dozent"))
+                    {
+                        var zurueck = "#/zu" + ctx.Request.Path.Value + ctx.Request.QueryString.Value;
+                        ctx.Response.Redirect($"{ctx.Request.PathBase}/#/login?next={Uri.EscapeDataString(zurueck)}");
+                        return Task.CompletedTask;
+                    }
+
+                    ctx.Response.StatusCode = 401;
+                    return Task.CompletedTask;
+                };
                 o.Events.OnRedirectToAccessDenied = ctx => { ctx.Response.StatusCode = 403; return Task.CompletedTask; };
                 // Deaktivierte/gelöschte Konten, neues Passwort, geänderte Admin-Rechte oder zweiter Faktor: Sitzung endet beim nächsten Aufruf
                 o.Events.OnValidatePrincipal = async ctx =>

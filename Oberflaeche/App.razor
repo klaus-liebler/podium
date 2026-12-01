@@ -1,0 +1,29 @@
+@* Dozentenbereich in Blazor (/dozent…). Spiel, Leinwand, Handy und Fernbedienung bleiben die Lit-Oberfläche unter „/#/…“. *@
+<!DOCTYPE html>
+<html lang="de">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <base href="@Basis" />
+    <RadzenTheme Theme="standard" />
+    <link rel="stylesheet" href="_content/Webkern.Oberflaeche/webkern.css" />
+    <link rel="stylesheet" href="dozent.css" />
+    <HeadOutlet @rendermode="InteractiveServer" />
+</head>
+
+<body class="pd">
+    <Routes @rendermode="InteractiveServer" />
+    <script src="_content/Radzen.Blazor/Radzen.Blazor.js"></script>
+    <script src="_framework/blazor.web.js"></script>
+    <script src="_content/Webkern.Oberflaeche/webkern.js"></script>
+</body>
+
+</html>
+
+@code {
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    private string Basis => HttpContext.Request.PathBase.Value + "/";
+}

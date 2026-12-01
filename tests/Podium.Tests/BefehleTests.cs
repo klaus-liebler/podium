@@ -40,18 +40,26 @@ public sealed partial class BefehleTests
     {
         var main = File.ReadAllText(Path.Combine(Wurzel(), "web", "src", "main.ts"));
         var routen = Routenfall().Matches(main).Select(m => m.Groups[1].Value).Append("").ToHashSet();
-        var abgedeckt = Register.Befehle.Where(b => b.Nummer is not null).Select(b => Teil(b.Ziel!))
+        var abgedeckt = Register.Befehle.Where(b => b.Nummer is not null && b.Ziel!.StartsWith('#')).Select(b => Teil(b.Ziel!))
             .Concat(Register.Ausnahmen.Select(a => a.Route)).ToHashSet();
 
         routen.Where(r => !abgedeckt.Contains(r)).ShouldBeEmpty();
-        Register.Ausnahmen.Select(a => a.Route).Where(r => !routen.Contains(r)).ShouldBeEmpty();
+        Register.Ausnahmen.Select(a => a.Route).Where(r => !routen.Contains(r) && !r.StartsWith("dozent", StringComparison.Ordinal)).ShouldBeEmpty();
     }
 
     [Fact]
-    public void Feste_Nummern_und_keine_Befehlssuche()
+    public void Jede_Blazor_Seite_hat_eine_Nummer_oder_ist_ausgenommen()
     {
-        Register.Befehle.Select(b => $"{b.Nummer} {b.Ziel}").ShouldBe(["1 #/", "2 #/edit/new", "3 #/music", "4 #/trash", "5 #/account", "6 #/users"]);
-        Register.Suchfeld.ShouldBeNull();
+        Routenabdeckung.Fehlende(Register, typeof(Podium.Oberflaeche.App).Assembly).ShouldBeEmpty();
+        Routenabdeckung.OhneNummer(Register, typeof(Podium.Oberflaeche.App).Assembly).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Feste_Nummern_und_Alles_Suche()
+    {
+        Register.Befehle.Where(b => b.Nummer is not null).OrderBy(b => b.Nummer).Select(b => $"{b.Nummer} {b.Titel}")
+            .ShouldBe(["1 Meine Quizze", "2 Neues Quiz", "3 Musik", "4 Papierkorb", "5 Mein Konto", "6 Benutzer", "7 Hilfe und Tastenkürzel"]);
+        Register.Suchfeld!.Selektor.ShouldBe("#pd-allessuche");
         Register.Tooltip("#/music").ShouldBe("Musik öffnen (Alt+3)");
     }
 
@@ -64,8 +72,8 @@ public sealed partial class BefehleTests
         ClaimsPrincipal Person(bool admin) => new(new ClaimsIdentity(
             [new Claim(ClaimTypes.Name, "lehrkraft"), .. admin ? [new Claim(PodiumIdentity.AdminClaim, "true")] : Array.Empty<Claim>()], "Test"));
 
-        (await suche.ErlaubteAsync(Person(false), TestContext.Current.CancellationToken)).Select(b => b.Nummer).ShouldBe([1, 2, 3, 4, 5]);
-        (await suche.ErlaubteAsync(Person(true), TestContext.Current.CancellationToken)).Select(b => b.Nummer).ShouldBe([1, 2, 3, 4, 5, 6]);
+        (await suche.ErlaubteAsync(Person(false), TestContext.Current.CancellationToken)).Where(b => b.Nummer is not null).Select(b => b.Nummer).ShouldBe([1, 2, 4, 3, 5, 7]);
+        (await suche.ErlaubteAsync(Person(true), TestContext.Current.CancellationToken)).Where(b => b.Nummer is not null).Select(b => b.Nummer).ShouldBe([1, 2, 4, 3, 5, 6, 7]);
         (await suche.ErlaubteAsync(new ClaimsPrincipal(new ClaimsIdentity()), TestContext.Current.CancellationToken)).ShouldBeEmpty();
     }
 }

@@ -5,6 +5,7 @@
 //   #/host/<pin>/<key> Leinwand (3D-Welt, Musik)
 //   #/join[/<pin>]     Handy der Studierenden (Ziel des QR-Codes bei Quiz)
 //   #/login · #/invite/<token> · #/account · #/users   Anmeldung und Konten
+//   #/zu/dozent/…      nach der Anmeldung zurück in den Dozentenbereich (Blazor, /dozent…)
 //   #/ask/<pin>        anonyme Antwortseite einer Live-Fragerunde (ohne Login/Avatar)
 //   #/music            Musikmanager (Musik je Spielabschnitt, eigene Uploads) · #/music/quiz/<id> eigene Musik eines Quiz
 //   #/preview/<welt>   Szenen-Vorschau (Admin): Leinwand mit 20 Beispielteilnehmenden, ohne echtes Spiel
@@ -57,6 +58,8 @@ export class PodiumApp extends LightElement {
 		const [path, query = ""] = this.route.replace(/^#\/?/, "").split("?");
 		const parts = path.split("/").filter(Boolean);
 		switch (parts[0]) {
+			// Rücksprung nach der Anmeldung auf eine Seite des Dozentenbereichs (Blazor): nur relative Pfade unter /dozent
+			case "zu": { const ziel = path.slice(2); if (/^\/dozent(\/[\w\-\/]*)?$/.test(ziel)) location.replace("." + ziel + (query ? "?" + query : "")); else location.hash = "#/"; return html``; }
 			case "login": { const q = new URLSearchParams(query); return html`<login-view .next=${q.get("next") ?? "#/"} .ssoError=${q.get("ssoerror") ?? ""} .zweiterFaktor=${q.has("zweiterfaktor")}></login-view>`; }
 			case "invite": return html`<invite-view .token=${parts[1] ?? ""}></invite-view>`;
 			case "account": return html`<account-view></account-view>`;

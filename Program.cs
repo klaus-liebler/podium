@@ -10,6 +10,7 @@ using Podium.Game;
 using Podium.Import;
 using Podium.Music;
 using Podium.Teaching;
+using Radzen;
 using QRCoder;
 using Webkern.Oberflaeche;
 
@@ -22,7 +23,12 @@ builder.Services.AddSingleton<GameManager>();
 // Schlüssel für Anmelde-Cookies dauerhaft ablegen (sonst sind nach jedem Neustart alle abgemeldet)
 var keysPath = builder.Configuration["KeysPath"] ?? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(dbPath))!, "schluessel");
 builder.Services.AddPodiumAuth(builder.Configuration, keysPath);   // inkl. Hochschul-Login (SAML), falls konfiguriert
-builder.Services.AddBefehle(PodiumBefehle.Registrieren);   // Tastaturbefehle Alt+Nummer im Dozentenbereich (webkern)
+builder.Services.AddBefehle(PodiumBefehle.Registrieren);
+// Dozentenbereich in Blazor (/dozent…, Radzen); Spiel, Leinwand, Handy und Fernbedienung bleiben die Lit-Oberfläche unter /#/…
+builder.Services.AddRazorComponents().AddInteractiveServerComponents();
+builder.Services.AddRadzenComponents();
+builder.Services.AddCascadingAuthenticationState();
+builder.Services.AddSingleton<Podium.Oberflaeche.Allessuche>();   // Tastaturbefehle Alt+Nummer im Dozentenbereich (webkern)
 builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(keysPath)).SetApplicationName("Podium");
 builder.Services.AddHttpClient("import", c =>
 {
@@ -89,6 +95,7 @@ app.UseStaticFiles(new StaticFileOptions { ContentTypeProvider = mime });
 app.UseSamlErrors();   // Fehler am SAML-ACS sichtbar machen statt leerer 500-Seite
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseAntiforgery();
 
 // Studierende: Hub ohne Anmeldung (die Leinwand weist sich über den geheimen Host-Schlüssel aus)
 app.MapHub<GameHub>("/hub");
@@ -310,6 +317,8 @@ my.MapPost("/games", async (CreateGameRequest req, GameManager games, HttpContex
     catch (PinBusyException ex) { return Results.Json(new { error = ex.Message, busy = true, pin = ex.Pin }, statusCode: 409); }
     catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
 });
+
+app.MapRazorComponents<Podium.Oberflaeche.App>().AddInteractiveServerRenderMode();
 
 app.Run();
 
