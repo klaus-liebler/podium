@@ -271,3 +271,10 @@ kbd {
 .pd-zahl { width: 4.5rem; }
 .pd-tabelle td.mitte, .pd-tabelle th.mitte { text-align: center; }
 @media print { .pd-seite, .pd-kopf, .pd-nicht-drucken { display: none !important; } .pd-app { display: block; } }
+.pd-ablage { outline: 2px dashed var(--pd-lila); background: var(--pd-lila-hell); }
+.pd-dialog-grund { position: fixed; inset: 0; z-index: 1500; display: grid; place-items: center; background: rgb(0 0 0 / 0.35); }
+.pd-dialog { width: min(640px, 92vw); max-height: 88vh; overflow: auto; padding: 1.25rem 1.5rem; border-radius: 12px; background: #fff; box-shadow: 0 12px 40px rgb(0 0 0 / 0.3); }
+.pd-dialog h2 { margin-top: 0; }
+.pd-auswahlliste { max-height: 40vh; overflow: auto; margin-top: 0.5rem; padding: 0.5rem; border: 1px solid var(--pd-rand); border-radius: 8px; }
+.pd-auswahlliste label { display: block; padding: 0.15rem 0; }
+tr[draggable=true] { cursor: grab; }

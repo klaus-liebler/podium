@@ -1,0 +1,877 @@
+@page "/dozent"
+@page "/dozent/ordner/{OrdnerId:int}"
+@attribute [Authorize]
+@inherits DozentSeite
+@implements IDisposable
+@using Podium.Game
+@inject DialogService Dialoge
+@inject GameManager Spiele
+@inject IConfiguration Konfiguration
+@inject IJSRuntime JS
+
+@*
+    Meine Quizze: Ordner (z. B. je Kurs, mit Kurs-PIN), Suche und Sortierung, Ziehen auf einen Ordner, Starten (alle oder ausgewählte
+    Fragen, sofort oder als vorbereiteter Raum), offene Räume (Leinwand, Fernbedienung, QR für Folien), Teilen, Import, letzte Runden.
+*@
+<PageTitle>@(Ordner?.Name ?? "Meine Quizze") · Podium</PageTitle>
+
+<div class="pd-zeile">
+    <h1 class="pd-raum">
+        @if (Ordner is { } o)
+        {
+            <a href="dozent" class="@(ablage == 0 ? "pd-ablage" : null)" @ondragover="() => ablage = 0" @ondragover:preventDefault @ondragleave="() => ablage = null"
+               @ondrop="() => AblegenAsync(null)">Meine Quizze</a> <text> › 📁 @o.Name</text>
+        }
+        else
+        {
+            <text>Meine Quizze</text>
+        }
+    </h1>
+    <button type="button" class="pd-knopf leise" title="Raum ohne Quiz für spontane Fragen" @onclick="() => StartOeffnen(null)">⚡ Live-Fragerunde</button>
+    <button type="button" class="pd-knopf leise" @onclick="() => importOffen = !importOffen">⬆ Importieren</button>
+    <a class="pd-knopf" href="@NeuesQuizZiel">+ Neues Quiz</a>
+</div>
+
+@if (Meldung is { } m)
+{
+    <div class="pd-meldung @(m.Ok ? "ok" : "fehler")" role="status">@m.Text</div>
+}
+
+@if (importOffen)
+{
+    <section class="pd-karte">
+        <h2>Fragen importieren @if (Ordner is { } io) { <span class="pd-leise">→ 📁 @io.Name</span> }</h2>
+        <div class="pd-zeile">
+            <label class="pd-feld pd-raum"><span>Kahoot-Link (öffentliches Kahoot, z. B. https://create.kahoot.it/details/…)</span>
+                <input @bind="kahootLink" placeholder="https://create.kahoot.it/details/…" /></label>
+            <button type="button" class="pd-knopf" disabled="@importLaeuft" @onclick="KahootLadenAsync">Von Kahoot laden</button>
+        </div>
+        <p class="pd-leise">… oder Datei hochladen: <b>Kahoot-Tabellenvorlage (.xlsx)</b>, CSV mit den Spalten <i>Question; Answer 1–6; Time limit;
+            Correct answer(s)</i> (z. B. „1,3“) oder eine Podium-/Kahoot-<b>JSON</b>-Datei.</p>
+        <InputFile accept=".xlsx,.csv,.tsv,.txt,.json" OnChange="DateiImportierenAsync" disabled="@importLaeuft" />
+        <p class="pd-leise">Private Kahoots: In Kahoot unter „Teilen“ auf öffentlich stellen oder die Fragen in die offizielle Kahoot-Excel-Vorlage
+            kopieren. Kahoot-Umfragen, Word Clouds und Schieberegler werden übersprungen – die gehen hier als ⚡ Direktfrage.</p>
+    </section>
+}
+
+@if (raeume.Count > 0)
+{
+    <h2>Offene Räume</h2>
+    <section class="pd-karte">
+        <table class="pd-tabelle">
+            <thead><tr><th>Runde</th><th>PIN</th><th>Stand</th><th>Teilnehmende</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var r in raeume)
+                {
+                    <tr>
+                        <td><b>@r.Titel</b><div class="pd-leise">angelegt @r.Angelegt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</div></td>
+                        <td><b>@r.Pin</b></td>
+                        <td>@Phase(r.Phase)</td>
+                        <td>@r.Teilnehmende</td>
+                        <td class="pd-aktionen">
+                            <a class="pd-knopf" href="@($"#/host/{r.Pin}/{r.HostKey}")" target="_blank" rel="noopener">🖥 Leinwand</a>
+                            <button type="button" class="pd-knopf leise" title="Mit dem Handy steuern" @onclick="() => fernbedienung = r">📱 Fernbedienung</button>
+                            <a class="pd-knopf leise" href="@($"api/qr?data={Uri.EscapeDataString(r.JoinUrl)}")" download="@($"podium-qr-{r.Pin}.svg")"
+                               title="QR-Code zum Beitreten als SVG (für Folien)">QR für Folien</a>
+                            <button type="button" class="pd-knopf gefahr" @onclick="() => RaumSchliessenAsync(r)">Schließen</button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </section>
+}
+
+@if (admin)
+{
+    <details class="pd-karte">
+        <summary><b>Szenen-Vorschau</b></summary>
+        <div class="pd-zeile" style="margin-top:0.5rem">
+            @foreach (var (id, titel, symbol) in Welten)
+            {
+                <a class="pd-knopf leise" href="@($"#/preview/{id}")" target="_blank" rel="noopener" title="Leinwand mit 20 Beispielteilnehmenden und Ihrer Musikauswahl (neuer Tab)">@symbol @titel</a>
+            }
+        </div>
+        <p class="pd-leise">Spielt eine Beispielrunde lokal durch (ohne echte Teilnehmende). Oben in der Leiste springen Sie direkt zu Warteraum,
+            Frage, Lösung, Zwischenstand, Siegerehrung oder Statistik.</p>
+    </details>
+}
+
+<section class="pd-karte">
+    <div class="pd-zeile" style="margin-bottom:0.5rem">
+        <input type="search" class="pd-eingabe pd-raum" placeholder="🔍 Suchen (alle Ordner)" aria-label="Quizze durchsuchen" @bind="suche" @bind:event="oninput" />
+        <select class="pd-eingabe" aria-label="Sortierung" @bind="sortierung">
+            <option value="updated">zuletzt geändert</option>
+            <option value="played">zuletzt gespielt</option>
+            <option value="title">Titel A–Z</option>
+            <option value="count">Anzahl Fragen</option>
+        </select>
+        @if (Ordner is { } fo)
+        {
+            <button type="button" class="pd-knopf leise" @onclick="() => OrdnerUmbenennenAsync(fo)">Umbenennen</button>
+            <button type="button" class="pd-knopf gefahr" @onclick="() => OrdnerLoeschenAsync(fo)">Ordner löschen</button>
+        }
+        else
+        {
+            <button type="button" class="pd-knopf leise" title="Ordner, z. B. je Kurs oder Semester" @onclick="OrdnerAnlegenAsync">📁 Neuer Ordner</button>
+        }
+    </div>
+    @if (Ordner is { } po)
+    {
+        <p class="pd-leise">
+            @if (po.Pin is { } pin)
+            {
+                <text>🔒 Kurs-PIN <b>@pin</b> – alle Runden aus diesem Ordner nutzen diese PIN (gut für Folien und Moodle). </text>
+                <button type="button" class="pd-knopf leise" @onclick="() => KursPinAsync(po, false)">aufgeben</button>
+            }
+            else
+            {
+                <button type="button" class="pd-knopf leise" @onclick="() => KursPinAsync(po, true)">Feste Kurs-PIN festlegen</button>
+                <text> – dann bleibt die PIN für alle Runden aus diesem Ordner gleich.</text>
+            }
+            · <button type="button" class="pd-knopf leise" @onclick="() => StartOeffnen(null)">⚡ Live-Fragerunde für diesen Kurs</button>
+        </p>
+    }
+    <table class="pd-tabelle">
+        <thead><tr><th>Titel</th><th>Fragen</th><th>@(sortierung == "played" ? "Gespielt" : "Geändert")</th><th></th></tr></thead>
+        <tbody>
+            @if (OrdnerId is null && string.IsNullOrWhiteSpace(suche) && quizze is not null)
+            {
+                @foreach (var f in ordner)
+                {
+                    <tr class="@(ablage == f.Id ? "pd-ablage" : null)" @ondragover="() => ablage = f.Id" @ondragover:preventDefault @ondragleave="() => ablage = null" @ondrop="() => AblegenAsync(f.Id)">
+                        <td colspan="2"><a href="@($"dozent/ordner/{f.Id}")">📁 <b>@f.Name</b></a> @if (f.Pin is { } p) { <span class="pd-marke-klein" title="Kurs-PIN">🔒 @p</span> }</td>
+                        <td class="pd-leise">@(Anzahl(f) == 1 ? "1 Quiz" : $"{Anzahl(f)} Quizze")</td>
+                        <td class="pd-aktionen">
+                            <a class="pd-knopf leise" href="@($"dozent/ordner/{f.Id}")">Öffnen</a>
+                            <button type="button" class="pd-knopf leise" @onclick="() => OrdnerUmbenennenAsync(f)">Umbenennen</button>
+                            <button type="button" class="pd-knopf gefahr" @onclick="() => OrdnerLoeschenAsync(f)">Löschen</button>
+                        </td>
+                    </tr>
+                }
+            }
+            @if (quizze is null)
+            {
+                <tr><td colspan="4" class="pd-leise">Lade …</td></tr>
+            }
+            else if (Gezeigt.Count == 0)
+            {
+                @if (!string.IsNullOrWhiteSpace(suche))
+                {
+                    <tr><td colspan="4" class="pd-leise">Kein Quiz gefunden.</td></tr>
+                }
+                else if (OrdnerId is not null || ordner.Count == 0)
+                {
+                    <tr><td colspan="4" class="pd-leise">@(OrdnerId is not null ? "Dieser Ordner ist leer – legen Sie ein Quiz an, importieren Sie eines oder ziehen Sie eines hierher." : "Noch keine Quizze – legen Sie eines an.")</td></tr>
+                }
+            }
+            else
+            {
+                @foreach (var q in Gezeigt)
+                {
+                    <tr draggable="true" @ondragstart="() => gezogen = q.Id" @ondragend="() => { gezogen = 0; ablage = null; }">
+                        <td>
+                            <b>@q.Titel</b>
+                            @if (q.Geteilt) { <span class="pd-marke-klein" title="Per Link geteilt">🔗 geteilt</span> }
+                            @if (!string.IsNullOrWhiteSpace(suche) && q.OrdnerId is { } oid) { <span class="pd-leise">📁 @ordner.FirstOrDefault(x => x.Id == oid)?.Name</span> }
+                            @if (!string.IsNullOrWhiteSpace(q.Beschreibung)) { <div class="pd-leise">@q.Beschreibung</div> }
+                        </td>
+                        <td>@q.Fragen</td>
+                        <td class="pd-leise">@(sortierung == "played" ? (q.ZuletztGespielt?.ToLocalTime().ToString("dd.MM.yyyy HH:mm") ?? "noch nie") : q.Geaendert.ToLocalTime().ToString("dd.MM.yyyy HH:mm"))</td>
+                        <td class="pd-aktionen">
+                            <button type="button" class="pd-knopf" @onclick="() => StartOeffnen(q)">▶ Starten</button>
+                            <a class="pd-knopf leise" href="@Allessuche.EditorZiel(q.Id)">Bearbeiten</a>
+                            <button type="button" class="pd-knopf leise" @onclick="() => KopierenAsync(q)">Kopieren</button>
+                            <button type="button" class="pd-knopf leise" title="Kolleg·innen bekommen per Link eine eigene Kopie" @onclick="() => TeilenAsync(q)">Teilen</button>
+                            @if (ordner.Count > 0)
+                            {
+                                <select class="pd-eingabe" title="In Ordner verschieben (oder Zeile auf einen Ordner ziehen)" value="@(q.OrdnerId ?? 0)"
+                                        @onchange="e => VerschiebenAsync(q.Id, int.TryParse(e.Value?.ToString(), out var z) && z > 0 ? z : null)">
+                                    <option value="0">— ohne Ordner —</option>
+                                    @foreach (var f in ordner)
+                                    {
+                                        <option value="@f.Id">📁 @f.Name</option>
+                                    }
+                                </select>
+                            }
+                            <a class="pd-knopf leise" href="@($"api/quizzes/{q.Id}/export")" title="Als JSON exportieren">Export</a>
+                            <button type="button" class="pd-knopf gefahr" title="In den Papierkorb" @onclick="() => LoeschenAsync(q)">Löschen</button>
+                        </td>
+                    </tr>
+                }
+            }
+        </tbody>
+    </table>
+    @if (imPapierkorb > 0)
+    {
+        <p class="pd-leise"><a href="dozent/papierkorb">🗑 Papierkorb (@imPapierkorb)</a></p>
+    }
+</section>
+
+<h2>Letzte Spielrunden</h2>
+<section class="pd-karte">
+    <table class="pd-tabelle">
+        <thead><tr><th>Quiz</th><th>Datum</th><th>Teilnehmende</th><th>Gewinner·in</th><th></th></tr></thead>
+        <tbody>
+            @if (runden.Count == 0)
+            {
+                <tr><td colspan="5" class="pd-leise">Noch keine gespielten Runden.</td></tr>
+            }
+            @foreach (var s in runden)
+            {
+                <tr>
+                    <td><a href="@($"dozent/auswertung/{s.Id}")">@s.Titel</a></td>
+                    <td class="pd-leise">@s.Beginn.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</td>
+                    <td>@s.Teilnehmende</td>
+                    <td>@(s.Sieger ?? "–")</td>
+                    <td class="pd-aktionen"><a class="pd-knopf leise" href="@($"dozent/auswertung/{s.Id}")">Auswertung</a></td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</section>
+
+@if (direktfragen.Count > 0)
+{
+    <h2>Letzte Direktfragen</h2>
+    <section class="pd-karte">
+        <table class="pd-tabelle">
+            <thead><tr><th>Frage</th><th>Typ</th><th>Antworten</th><th>Datum</th></tr></thead>
+            <tbody>
+                @foreach (var p in direktfragen)
+                {
+                    <tr><td>@p.Text</td><td>@(p.Art switch { "choice" => "Auswahl", "number" => "Zahl", "text" => "Text", _ => p.Art })</td><td>@p.Antworten</td>
+                        <td class="pd-leise">@p.Erstellt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</td></tr>
+                }
+            </tbody>
+        </table>
+    </section>
+}
+
+<p class="pd-leise">Tipp: „Raum vorbereiten“ legt die Runde schon vor der Vorlesung an – PIN und QR-Code können dann in die Folien.
+    Mit der 📱 Fernbedienung steuern Sie die Leinwand vom Handy aus.</p>
+
+@if (start is { } d)
+{
+    <div class="pd-dialog-grund" @onclick="() => { if (!d.Beschaeftigt) start = null; }">
+        <div class="pd-dialog" role="dialog" aria-label="Runde starten" @onclick:stopPropagation>
+            <h2>@(d.Quiz is { } sq ? $"▶ „{sq.Titel}“ starten" : "⚡ Live-Fragerunde")</h2>
+            @if (StartOrdner(d) is { Pin: { } kp } so)
+            {
+                <p class="pd-leise">🔒 Kurs-PIN <b>@kp</b> (Ordner „@so.Name“)</p>
+            }
+            @if (d.Quiz is { } dq)
+            {
+                <label style="display:block"><input type="radio" name="auswahl" checked="@d.Alle" @onchange="() => d.Alle = true" /> Alle @dq.Fragen Fragen</label>
+                <label style="display:block"><input type="radio" name="auswahl" checked="@(!d.Alle)" @onchange="() => AuswahlAsync(d)" /> Nur ausgewählte Fragen (z. B. heute nur Kapitel 3)</label>
+                @if (!d.Alle)
+                {
+                    @if (d.Fragentexte is null)
+                    {
+                        <p class="pd-leise">Lade Fragen …</p>
+                    }
+                    else
+                    {
+                        <div class="pd-auswahlliste">
+                            <label><input type="checkbox" checked="@(d.Gewaehlt.Count == d.Fragentexte.Count)" @onchange="e => d.Gewaehlt = e.Value is true ? [.. Enumerable.Range(0, d.Fragentexte.Count)] : []" /> alle</label>
+                            @foreach (var (fragetext, i) in d.Fragentexte.Select((x, i) => (x, i)))
+                            {
+                                <label><input type="checkbox" checked="@d.Gewaehlt.Contains(i)" @onchange="e => { if (e.Value is true) d.Gewaehlt.Add(i); else d.Gewaehlt.Remove(i); }" /> @(i + 1). <Markdown Text="@fragetext" NurText /></label>
+                            }
+                        </div>
+                    }
+                }
+            }
+            else
+            {
+                <p class="pd-leise">Ein Raum ohne Quiz für spontane Fragen (⚡ Direktfrage). Teilnehmende antworten anonym per QR-Code.</p>
+            }
+            <div class="pd-zeile" style="margin-top:1rem">
+                <button type="button" class="pd-knopf leise" disabled="@d.Beschaeftigt" @onclick="() => start = null">Abbrechen</button>
+                <span class="pd-raum"></span>
+                <button type="button" class="pd-knopf leise" disabled="@d.Beschaeftigt" title="Raum anlegen, Leinwand später öffnen – PIN und QR-Code stehen sofort fest"
+                        @onclick="() => StartenAsync(false)">Raum vorbereiten</button>
+                <button type="button" class="pd-knopf" disabled="@d.Beschaeftigt" title="Leinwand öffnet in einem neuen Tab" @onclick="() => StartenAsync(true)">Jetzt starten ▶</button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (teilen is { } t)
+{
+    <div class="pd-dialog-grund" @onclick="() => teilen = null">
+        <div class="pd-dialog" role="dialog" aria-label="Quiz teilen" @onclick:stopPropagation>
+            <h2>🔗 „@t.Quiz.Titel“ teilen</h2>
+            <p>Wer diesen Link öffnet und ein Podium-Konto hat, kann sich eine <b>eigene Kopie</b> des Quiz anlegen. Ihr Original bleibt unverändert.</p>
+            <div class="pd-zeile"><input class="pd-eingabe pd-raum" readonly value="@t.Link" aria-label="Link" />
+                <button type="button" class="pd-knopf" @onclick="() => KopierenInZwischenablageAsync(t.Link)">Kopieren</button></div>
+            <div class="pd-zeile" style="margin-top:1rem">
+                <button type="button" class="pd-knopf gefahr" @onclick="() => TeilenBeendenAsync(t.Quiz)">Link zurückziehen</button>
+                <span class="pd-raum"></span>
+                <button type="button" class="pd-knopf leise" @onclick="() => teilen = null">Schließen</button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (namensDialog is { } nd)
+{
+    <div class="pd-dialog-grund">
+        <div class="pd-dialog" role="dialog" aria-label="Ordner">
+            <p><label for="ordnername">@nd.Frage</label></p>
+            <input id="ordnername" class="pd-eingabe" style="width:100%;box-sizing:border-box" maxlength="80" @bind="nd.Name" @bind:event="oninput"
+                   @onkeydown="NamensTaste" />
+            <div class="pd-zeile" style="margin-top:1rem"><span class="pd-raum"></span>
+                <button type="button" class="pd-knopf leise" @onclick="() => nd.Fertig.TrySetResult(null)">Abbrechen</button>
+                <button type="button" class="pd-knopf" @onclick="() => nd.Fertig.TrySetResult(nd.Name)">OK</button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (fernbedienung is { } fb)
+{
+    var url = System.Text.RegularExpressions.Regex.Replace(fb.JoinUrl, "#/.*$", $"#/remote/{fb.Pin}");
+    <div class="pd-dialog-grund" @onclick="() => fernbedienung = null">
+        <div class="pd-dialog" role="dialog" aria-label="Fernbedienung" @onclick:stopPropagation>
+            <h2>📱 Fernbedienung für Raum @fb.Pin</h2>
+            <p>Scannen Sie den Code mit Ihrem Handy. Dort melden Sie sich mit Ihrem Konto an und steuern die Leinwand: weiter, überspringen,
+                Direktfragen, Sieger-Song. Sie sehen außerdem die richtige Antwort, Ihre Notizen und die nächste Frage.</p>
+            <p style="text-align:center"><img src="@($"api/qr?data={Uri.EscapeDataString(url)}")" alt="QR-Code zur Fernbedienung" width="240" height="240" /></p>
+            <p class="pd-leise" style="word-break:break-all">@url</p>
+            <p class="pd-leise">Der Code enthält keinen Schlüssel – ohne Anmeldung als Besitzer·in lässt sich nichts steuern.</p>
+            <div class="pd-zeile"><span class="pd-raum"></span><button type="button" class="pd-knopf leise" @onclick="() => fernbedienung = null">Schließen</button></div>
+        </div>
+    </div>
+}
+
+@code {
+    private static readonly (string Id, string Titel, string Symbol)[] Welten =
+    [
+        ("studio", "Gameshow-Studio", "🎤"), ("campus", "Campus-Insel", "🏫"), ("space", "Weltraum-Arena", "🚀"), ("stadium", "Stadion", "🏟️"),
+        ("nature", "Apfelwiese", "🍎"), ("osnabrueck", "Osnabrück", "⛪"), ("calm", "Ruhige Bühne", "🌙"),
+    ];
+
+    private sealed record QuizZeile(int Id, string Titel, string Beschreibung, int? OrdnerId, DateTime Geaendert, int Fragen, bool Geteilt, DateTime? ZuletztGespielt);
+
+    private sealed record OrdnerZeile(int Id, string Name, string? Pin);
+
+    private sealed record Raum(string Pin, string HostKey, string Titel, string Phase, int Teilnehmende, DateTime Angelegt, string JoinUrl);
+
+    private sealed record Runde(int Id, string Titel, DateTime Beginn, int Teilnehmende, string? Sieger);
+
+    private sealed record Direktfrage(string Text, string Art, int Antworten, DateTime Erstellt);
+
+    private sealed class StartDialog
+    {
+        public QuizZeile? Quiz { get; init; }
+
+        public int? OrdnerId { get; init; }
+
+        public bool Alle { get; set; } = true;
+
+        public List<string>? Fragentexte { get; set; }
+
+        public HashSet<int> Gewaehlt { get; set; } = [];
+
+        public bool Beschaeftigt { get; set; }
+    }
+
+    private sealed record Teilen(QuizZeile Quiz, string Link);
+
+    private List<QuizZeile>? quizze;
+    private List<OrdnerZeile> ordner = [];
+    private List<Raum> raeume = [];
+    private List<Runde> runden = [];
+    private List<Direktfrage> direktfragen = [];
+    private int imPapierkorb;
+    private bool admin, importOffen, importLaeuft;
+    private string suche = "", sortierung = "updated", kahootLink = "";
+    private int gezogen;
+    private int? ablage;
+    private StartDialog? start;
+    private Teilen? teilen;
+    private Raum? fernbedienung;
+    private Timer? raumUhr;
+
+    [Parameter]
+    public int? OrdnerId { get; set; }
+
+    private OrdnerZeile? Ordner => OrdnerId is { } id ? ordner.FirstOrDefault(o => o.Id == id) : null;
+
+    private string NeuesQuizZiel => OrdnerId is { } id ? $"#/edit/new?folder={id}" : "#/edit/new";
+
+    private string Basis => Program.PublicBase(new Uri(Navigation.BaseUri), Konfiguration);
+
+    private int Anzahl(OrdnerZeile f) => quizze?.Count(q => q.OrdnerId == f.Id) ?? 0;
+
+    /// <summary>Quizze der aktuellen Ebene: bei Suche alle Treffer, im Ordner dessen Inhalt, in der Übersicht die ohne Ordner.</summary>
+    private List<QuizZeile> Gezeigt
+    {
+        get
+        {
+            var s = suche.Trim();
+            var liste = (quizze ?? []).Where(q => s.Length > 0
+                ? Webkern.Oberflaeche.Suche.Unscharf.Bewertung(s, q.Titel + " " + q.Beschreibung) > 0
+                : q.OrdnerId == OrdnerId);
+            return (sortierung switch
+            {
+                "played" => liste.OrderByDescending(q => q.ZuletztGespielt ?? DateTime.MinValue).ThenByDescending(q => q.Geaendert),
+                "title" => liste.OrderBy(q => q.Titel, StringComparer.Create(new System.Globalization.CultureInfo("de-DE"), true)),
+                "count" => liste.OrderByDescending(q => q.Fragen),
+                _ => liste.OrderByDescending(q => q.Geaendert),
+            }).ToList();
+        }
+    }
+
+    private static string Phase(string p) => p switch
+    {
+        "lobby" => "Warteraum", "intro" => "Frage", "answering" => "Antwortzeit", "reveal" => "Lösung", "scoreboard" => "Zwischenstand",
+        "podium" => "Siegerehrung", "final" => "Statistik", "direct" => "Direktfrage", _ => p,
+    };
+
+    private OrdnerZeile? StartOrdner(StartDialog d) => ordner.FirstOrDefault(f => f.Id == (d.Quiz is { } q ? q.OrdnerId : d.OrdnerId));
+
+    protected override async Task OnInitializedAsync()
+    {
+        admin = await IstAdminAsync();
+        // offene Räume aktuell halten (Teilnehmende, Stand)
+        raumUhr = new Timer(_ => InvokeAsync(async () => { await RaeumeLadenAsync(); StateHasChanged(); }), null, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(10));
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LadenAsync();
+        if (OrdnerId is not null && Ordner is null)
+        {
+            Navigation.NavigateTo("dozent");   // Ordner gibt es nicht (mehr)
+        }
+    }
+
+    private async Task LadenAsync()
+    {
+        var konto = await KontoAsync();
+        (quizze, ordner, runden, direktfragen, imPapierkorb) = await Daten.MitAsync(async db => (
+            await db.Quizzes.AsNoTracking().Where(q => q.OwnerId == konto && q.DeletedUtc == null)
+                .Select(q => new QuizZeile(q.Id, q.Title, q.Description, q.FolderId, q.UpdatedUtc, q.Questions.Count, q.ShareToken != null,
+                    db.GameSessions.Where(s => s.QuizId == q.Id && s.OwnerId == q.OwnerId).Max(s => (DateTime?)s.StartedUtc))).ToListAsync(),
+            await db.QuizFolders.AsNoTracking().Where(f => f.OwnerId == konto).OrderBy(f => f.Name).Select(f => new OrdnerZeile(f.Id, f.Name, f.Pin)).ToListAsync(),
+            await db.GameSessions.AsNoTracking().Where(s => s.OwnerId == konto).OrderByDescending(s => s.StartedUtc).Take(50)
+                .Select(s => new Runde(s.Id, s.QuizTitle, s.StartedUtc, s.Players.Count, s.Players.OrderBy(p => p.Rank).Select(p => p.Nickname).FirstOrDefault())).ToListAsync(),
+            await db.DirectPolls.AsNoTracking().Where(p => p.OwnerId == konto).OrderByDescending(p => p.CreatedUtc).Take(50)
+                .Select(p => new Direktfrage(p.Text, p.Kind, p.AnswerCount, p.CreatedUtc)).ToListAsync(),
+            await db.Quizzes.CountAsync(q => q.OwnerId == konto && q.DeletedUtc != null)));
+        await RaeumeLadenAsync();
+    }
+
+    private async Task RaeumeLadenAsync()
+    {
+        var konto = await KontoAsync();
+        raeume = Spiele.ForOwner(konto).Select(g =>
+        {
+            lock (g.Lock)
+            {
+                return new Raum(g.Pin, g.HostKey, g.QuizTitle, g.Phase.ToString().ToLowerInvariant(), g.Players.Count, g.CreatedUtc, g.JoinUrl);
+            }
+        }).ToList();
+    }
+
+    // ---------------------------------------------------------------- Starten
+    private void StartOeffnen(QuizZeile? q) => start = new StartDialog { Quiz = q, OrdnerId = OrdnerId };
+
+    private async Task AuswahlAsync(StartDialog d)
+    {
+        d.Alle = false;
+        if (d.Fragentexte is not null || d.Quiz is null)
+        {
+            return;
+        }
+
+        var konto = await KontoAsync();
+        d.Fragentexte = await Daten.MitAsync(db => db.Questions.AsNoTracking().Where(f => f.QuizId == d.Quiz.Id && db.Quizzes.Any(q => q.Id == f.QuizId && q.OwnerId == konto))
+            .OrderBy(f => f.Order).Select(f => f.Text).ToListAsync());
+        d.Gewaehlt = [.. Enumerable.Range(0, d.Fragentexte.Count)];
+    }
+
+    /// <summary>Runde anlegen: <paramref name="oeffnen"/> = Leinwand gleich (neuer Tab), sonst nur vorbereiten (PIN/QR für die Folien).</summary>
+    private async Task StartenAsync(bool oeffnen, bool ersetzen = false)
+    {
+        if (start is not { } d)
+        {
+            return;
+        }
+
+        int[]? nur = d.Quiz is not null && !d.Alle ? [.. d.Gewaehlt.Order()] : null;
+        if (nur is { Length: 0 })
+        {
+            Fehler("Bitte mindestens eine Frage auswählen.");
+            return;
+        }
+
+        d.Beschaeftigt = true;
+        try
+        {
+            var g = await Spiele.CreateAsync(d.Quiz?.Id ?? 0, Basis, await KontoAsync(), nur, d.Quiz?.OrdnerId ?? d.OrdnerId, ersetzen);
+            start = null;
+            if (oeffnen)
+            {
+                await JS.InvokeVoidAsync("open", $"#/host/{g.Pin}/{g.HostKey}", "_blank", "noopener");
+            }
+
+            Erfolg($"Raum {(oeffnen ? "gestartet" : "vorbereitet")} – PIN {g.Pin}.");
+            await RaeumeLadenAsync();
+        }
+        catch (PinBusyException ex)
+        {
+            d.Beschaeftigt = false;
+            if (await Dialoge.Confirm($"{ex.Message} Diese Runde schließen und eine neue unter derselben Kurs-PIN starten?", "Kurs-PIN belegt",
+                    new ConfirmOptions { OkButtonText = "Schließen und neu starten", CancelButtonText = "Abbrechen" }) == true)
+            {
+                await StartenAsync(oeffnen, true);
+            }
+        }
+        catch (InvalidOperationException ex)
+        {
+            start = null;
+            Fehler(ex.Message);
+        }
+        catch (JSException)
+        {
+            Erfolg("Raum gestartet – bitte „🖥 Leinwand“ bei den offenen Räumen anklicken (der Browser hat das neue Fenster blockiert).");
+            await RaeumeLadenAsync();
+        }
+    }
+
+    private async Task RaumSchliessenAsync(Raum r)
+    {
+        if (r.Teilnehmende > 0 && await Dialoge.Confirm($"Raum {r.Pin} schließen? {r.Teilnehmende} Person(en) werden getrennt.", "Raum schließen",
+                new ConfirmOptions { OkButtonText = "Schließen", CancelButtonText = "Abbrechen" }) != true)
+        {
+            return;
+        }
+
+        if (Spiele.Get(r.Pin) is { } g && g.OwnerId == await KontoAsync())
+        {
+            await Spiele.CloseAsync(g);
+        }
+
+        await RaeumeLadenAsync();
+    }
+
+    // ---------------------------------------------------------------- Import
+    private async Task ImportSpeichernAsync(Import.QuizImport.Result r)
+    {
+        if (r.Quiz is null || r.Quiz.Validate() is { } _)
+        {
+            Fehler((r.Quiz?.Validate() ?? r.Error ?? "Import fehlgeschlagen") + (r.Warnings.Count > 0 ? " Hinweise: " + string.Join(" · ", r.Warnings) : ""));
+            return;
+        }
+
+        var konto = await KontoAsync();
+        var (titel, anzahl) = await Daten.MitAsync(async db =>
+        {
+            var ordnerId = OrdnerId is { } oid && await db.QuizFolders.AnyAsync(f => f.Id == oid && f.OwnerId == konto) ? oid : (int?)null;
+            var quiz = new Quiz { OwnerId = konto, FolderId = ordnerId };
+            r.Quiz.ApplyTo(quiz);
+            db.Quizzes.Add(quiz);
+            await db.SaveChangesAsync();
+            return (quiz.Title, quiz.Questions.Count);
+        });
+        Erfolg($"„{titel}“ importiert: {anzahl} Frage(n)." + (r.Warnings.Count > 0 ? " Hinweise: " + string.Join(" · ", r.Warnings) : ""));
+        importOffen = false;
+        await LadenAsync();
+    }
+
+    [Inject]
+    private IHttpClientFactory Http { get; set; } = default!;
+
+    private async Task KahootLadenAsync()
+    {
+        if (string.IsNullOrWhiteSpace(kahootLink))
+        {
+            return;
+        }
+
+        importLaeuft = true;
+        try
+        {
+            await ImportSpeichernAsync(await Import.QuizImport.FromKahootUrlAsync(kahootLink.Trim(), Http.CreateClient("import")));
+        }
+        finally
+        {
+            importLaeuft = false;
+        }
+    }
+
+    private async Task DateiImportierenAsync(InputFileChangeEventArgs e)
+    {
+        var f = e.File;
+        if (f.Size > 10_000_000)
+        {
+            Fehler("Datei zu groß (max. 10 MB).");
+            return;
+        }
+
+        importLaeuft = true;
+        try
+        {
+            var name = Path.GetFileNameWithoutExtension(f.Name);
+            var ms = new MemoryStream();
+            await using (var s = f.OpenReadStream(10_000_000))
+            {
+                await s.CopyToAsync(ms);
+            }
+
+            ms.Position = 0;
+            Import.QuizImport.Result r;
+            try
+            {
+                switch (Path.GetExtension(f.Name).ToLowerInvariant())
+                {
+                    case ".json": r = Import.QuizImport.FromJson(await new StreamReader(ms).ReadToEndAsync(), name); break;
+                    case ".xlsx": r = Import.QuizImport.FromRows(Import.QuizImport.ReadXlsx(ms), name); break;
+                    case ".csv" or ".txt" or ".tsv": r = Import.QuizImport.FromRows(Import.QuizImport.ReadCsv(await new StreamReader(ms).ReadToEndAsync()), name); break;
+                    default: Fehler("Unterstützt werden .xlsx (Kahoot-Vorlage), .csv und .json."); return;
+                }
+            }
+            catch (Exception ex) when (ex is InvalidDataException or System.Xml.XmlException or NullReferenceException or InvalidOperationException)
+            {
+                Fehler("Die Datei konnte nicht gelesen werden: " + ex.Message);
+                return;
+            }
+
+            await ImportSpeichernAsync(r);
+        }
+        finally
+        {
+            importLaeuft = false;
+        }
+    }
+
+    // ---------------------------------------------------------------- Quiz-Aktionen
+    private async Task KopierenAsync(QuizZeile z)
+    {
+        var konto = await KontoAsync();
+        await Daten.MitAsync(async db =>
+        {
+            var q = await db.Quizzes.AsNoTracking().Include(x => x.Questions).ThenInclude(x => x.Options)
+                .FirstOrDefaultAsync(x => x.Id == z.Id && x.OwnerId == konto && x.DeletedUtc == null);
+            if (q is null)
+            {
+                return;
+            }
+
+            var kopie = new Quiz { OwnerId = konto, FolderId = q.FolderId, MusicJson = q.MusicJson };
+            (QuizDto.From(q) with { Title = q.Title + " (Kopie)" }).ApplyTo(kopie);
+            db.Quizzes.Add(kopie);
+            await db.SaveChangesAsync();
+        });
+        await LadenAsync();
+    }
+
+    private async Task LoeschenAsync(QuizZeile z)
+    {
+        var konto = await KontoAsync();
+        await Daten.MitAsync(db => db.Quizzes.Where(q => q.Id == z.Id && q.OwnerId == konto && q.DeletedUtc == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(q => q.DeletedUtc, DateTime.UtcNow).SetProperty(q => q.ShareToken, (string?)null)));
+        Erfolg($"„{z.Titel}“ liegt im Papierkorb (30 Tage wiederherstellbar).");
+        await LadenAsync();
+    }
+
+    private async Task TeilenAsync(QuizZeile z)
+    {
+        var konto = await KontoAsync();
+        var token = await Daten.MitAsync(async db =>
+        {
+            var q = await db.Quizzes.FirstOrDefaultAsync(x => x.Id == z.Id && x.OwnerId == konto && x.DeletedUtc == null);
+            if (q is null)
+            {
+                return null;
+            }
+
+            q.ShareToken ??= Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(18)).ToLowerInvariant();
+            await db.SaveChangesAsync();
+            return q.ShareToken;
+        });
+        if (token is not null)
+        {
+            teilen = new(z, $"{Basis}/#/shared/{token}");
+            await LadenAsync();
+        }
+    }
+
+    private async Task TeilenBeendenAsync(QuizZeile z)
+    {
+        var konto = await KontoAsync();
+        await Daten.MitAsync(db => db.Quizzes.Where(x => x.Id == z.Id && x.OwnerId == konto).ExecuteUpdateAsync(s => s.SetProperty(x => x.ShareToken, (string?)null)));
+        teilen = null;
+        Erfolg("Link zurückgezogen.");
+        await LadenAsync();
+    }
+
+    private async Task KopierenInZwischenablageAsync(string text)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", text);
+            Erfolg("Link kopiert.");
+        }
+        catch (JSException)
+        {
+            Fehler("Kopieren ging nicht – bitte den Link markieren und mit Strg+C kopieren.");
+        }
+    }
+
+    // ---------------------------------------------------------------- Ordner
+    private async Task VerschiebenAsync(int quizId, int? ordnerId)
+    {
+        var konto = await KontoAsync();
+        await Daten.MitAsync(async db =>
+        {
+            if (ordnerId is { } oid && !await db.QuizFolders.AnyAsync(f => f.Id == oid && f.OwnerId == konto))
+            {
+                return;
+            }
+
+            await db.Quizzes.Where(q => q.Id == quizId && q.OwnerId == konto && q.DeletedUtc == null).ExecuteUpdateAsync(s => s.SetProperty(q => q.FolderId, ordnerId));
+        });
+        await LadenAsync();
+    }
+
+    private async Task AblegenAsync(int? ordnerId)
+    {
+        var id = gezogen;
+        gezogen = 0;
+        ablage = null;
+        if (id != 0)
+        {
+            await VerschiebenAsync(id, ordnerId);
+        }
+    }
+
+    /// <summary>Kleiner Dialog für einen Ordnernamen; <see cref="NamensDialog.Fertig"/> bekommt den Namen (oder null bei Abbruch).</summary>
+    private sealed class NamensDialog
+    {
+        public required string Frage { get; init; }
+
+        public string Name { get; set; } = "";
+
+        public TaskCompletionSource<string?> Fertig { get; } = new();
+    }
+
+    private NamensDialog? namensDialog;
+
+    private void NamensTaste(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            namensDialog?.Fertig.TrySetResult(namensDialog.Name);
+        }
+        else if (e.Key == "Escape")
+        {
+            namensDialog?.Fertig.TrySetResult(null);
+        }
+    }
+
+    private async Task<string?> NameErfragenAsync(string frage, string vorgabe)
+    {
+        namensDialog = new NamensDialog { Frage = frage, Name = vorgabe };
+        StateHasChanged();
+        var name = await namensDialog.Fertig.Task;
+        namensDialog = null;
+        return string.IsNullOrWhiteSpace(name) ? null : name.Trim();
+    }
+
+    private async Task OrdnerAnlegenAsync()
+    {
+        if (await NameErfragenAsync("Name des neuen Ordners (z. B. Kurs oder Semester):", "") is not { } name || name.Length > 80)
+        {
+            return;
+        }
+
+        var konto = await KontoAsync();
+        await Daten.MitAsync(async db => { db.QuizFolders.Add(new QuizFolder { OwnerId = konto, Name = name }); await db.SaveChangesAsync(); });
+        await LadenAsync();
+    }
+
+    private async Task OrdnerUmbenennenAsync(OrdnerZeile f)
+    {
+        if (await NameErfragenAsync("Neuer Name des Ordners:", f.Name) is not { } name || name == f.Name || name.Length > 80)
+        {
+            return;
+        }
+
+        var konto = await KontoAsync();
+        await Daten.MitAsync(db => db.QuizFolders.Where(x => x.Id == f.Id && x.OwnerId == konto).ExecuteUpdateAsync(s => s.SetProperty(x => x.Name, name)));
+        await LadenAsync();
+    }
+
+    private async Task OrdnerLoeschenAsync(OrdnerZeile f)
+    {
+        var n = Anzahl(f);
+        if (await Dialoge.Confirm($"Ordner „{f.Name}“ löschen?" + (n > 0 ? $" Die {n} Quiz(ze) darin bleiben erhalten und stehen danach in der Übersicht ohne Ordner." : ""),
+                "Ordner löschen", new ConfirmOptions { OkButtonText = "Löschen", CancelButtonText = "Abbrechen" }) != true)
+        {
+            return;
+        }
+
+        var konto = await KontoAsync();
+        await Daten.MitAsync(async db =>
+        {
+            if (!await db.QuizFolders.AnyAsync(x => x.Id == f.Id && x.OwnerId == konto))
+            {
+                return;
+            }
+
+            await db.Quizzes.Where(q => q.OwnerId == konto && q.FolderId == f.Id).ExecuteUpdateAsync(s => s.SetProperty(q => q.FolderId, (int?)null));
+            await db.QuizFolders.Where(x => x.Id == f.Id).ExecuteDeleteAsync();
+        });
+        if (OrdnerId == f.Id)
+        {
+            Navigation.NavigateTo("dozent");
+            return;
+        }
+
+        await LadenAsync();
+    }
+
+    private async Task KursPinAsync(OrdnerZeile f, bool an)
+    {
+        if (!an && await Dialoge.Confirm($"Kurs-PIN {f.Pin} aufgeben? Runden aus diesem Ordner bekommen dann wieder zufällige PINs.", "Kurs-PIN aufgeben",
+                new ConfirmOptions { OkButtonText = "Aufgeben", CancelButtonText = "Abbrechen" }) != true)
+        {
+            return;
+        }
+
+        var konto = await KontoAsync();
+        await Daten.MitAsync(async db =>
+        {
+            var o = await db.QuizFolders.FirstOrDefaultAsync(x => x.Id == f.Id && x.OwnerId == konto);
+            if (o is null)
+            {
+                return;
+            }
+
+            if (!an)
+            {
+                o.Pin = null;
+            }
+            else if (o.Pin is null)
+            {
+                var belegt = (await db.QuizFolders.Where(x => x.Pin != null).Select(x => x.Pin!).ToListAsync()).ToHashSet();
+                string pin;
+                do
+                {
+                    pin = System.Security.Cryptography.RandomNumberGenerator.GetInt32(100000, 1000000).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                }
+                while (belegt.Contains(pin) || Spiele.Get(pin) is not null);
+                o.Pin = pin;
+            }
+
+            await db.SaveChangesAsync();
+        });
+        await LadenAsync();
+    }
+
+    public void Dispose() => raumUhr?.Dispose();
+}

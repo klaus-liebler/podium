@@ -427,6 +427,17 @@ public partial class Program
         return $"{ctx.Request.Scheme}://{host}{(port is null ? "" : ":" + port)}{ctx.Request.PathBase}";
     }
 
+    /// <summary>Wie <see cref="PublicBase(HttpContext, IConfiguration)"/>, für Blazor-Seiten ohne HttpContext (Basisadresse der Seite).</summary>
+    public static string PublicBase(Uri basis, IConfiguration cfg)
+    {
+        var configured = cfg["PublicBaseUrl"];
+        if (!string.IsNullOrWhiteSpace(configured)) return configured.TrimEnd('/');
+        var host = basis.Host;
+        if (host is "localhost" or "127.0.0.1" or "[::1]" or "::1")
+            host = LanAddress() ?? host;
+        return $"{basis.Scheme}://{host}{(basis.IsDefaultPort ? "" : ":" + basis.Port)}{basis.AbsolutePath.TrimEnd('/')}";
+    }
+
     static string? LanAddress()
     {
         var candidates = NetworkInterface.GetAllNetworkInterfaces()

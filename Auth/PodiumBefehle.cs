@@ -27,7 +27,8 @@ public static class PodiumBefehle
         b.Aktion("Tastenkürzel anzeigen", "webkern:kuerzel", "tastatur kürzel tastenkürzel übersicht", "Konto");
 
         // Routen der Lit-Oberfläche (main.ts) ohne eigene Nummer
-        b.Ausnehmen("folder", "Ordner einer Liste (#/folder/<id>), erreichbar aus „Meine Quizze“ und der Alles-Suche")
+        b.Ausnehmen("", "Einstieg der Lit-Oberfläche (#/), leitet weiter auf /dozent")
+            .Ausnehmen("folder", "leitet weiter auf /dozent/ordner/<id>")
             .Ausnehmen("session", "leitet weiter auf /dozent/auswertung/<id>")
             .Ausnehmen("music", "leitet weiter auf /dozent/musik")
             .Ausnehmen("trash", "leitet weiter auf /dozent/papierkorb")
@@ -43,7 +44,6 @@ public static class PodiumBefehle
             .Ausnehmen("zu", "Rücksprung nach der Anmeldung auf eine Seite des Dozentenbereichs");
 
         // Blazor-Seiten ohne eigene Nummer
-        b.Ausnehmen("/dozent", "Einstieg, leitet zu „Meine Quizze“")
-            .Ausnehmen("/dozent/kein-zugriff", "Hinweis, wenn eine Seite nur für Admins ist");
+        b.Ausnehmen("/dozent/kein-zugriff", "Hinweis, wenn eine Seite nur für Admins ist");
     }
 }

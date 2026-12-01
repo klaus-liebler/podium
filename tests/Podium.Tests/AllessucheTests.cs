@@ -66,6 +66,6 @@ public sealed class AllessucheTests : IAsyncLifetime
         frankreich.Titel.ShouldBe("Welche Stadt ist die Hauptstadt von Frankreich?");
         frankreich.Zusatz.ShouldBe("Europas Hauptstädte · Frage 1");
         (await Suchen("wien", 1)).ShouldContain(t => t.Ziel == "#/edit/10?frage=2");
-        (await Suchen("geografie", 1)).Single(t => t.Gruppe == Allessuche.Ordner).Ziel.ShouldBe("#/folder/5");
+        (await Suchen("geografie", 1)).Single(t => t.Gruppe == Allessuche.Ordner).Ziel.ShouldBe("dozent/ordner/5");
     }
 }

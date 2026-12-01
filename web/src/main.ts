@@ -20,7 +20,6 @@ import { html, type TemplateResult } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { LightElement, nav } from "./core/util.ts";
 import { kuerzelFuerAnsicht } from "./core/kuerzel.ts";
-import "./views/teacher-home.ts";
 import "./views/quiz-editor.ts";
 import "./views/host-view.ts";
 import "./views/player-view.ts";
@@ -75,8 +74,8 @@ export class PodiumApp extends LightElement {
 			case "join": return html`<player-view .pin=${parts[1] ?? ""}></player-view>`;
 			case "ask": return html`<player-view .pin=${parts[1] ?? ""} .anon=${true}></player-view>`;
 			case "edit": return html`<quiz-editor .quizId=${parts[1] === "new" ? 0 : Number(parts[1] ?? 0)} .folderId=${Number(new URLSearchParams(query).get("folder") ?? 0)}></quiz-editor>`;
-			case "folder": return html`<teacher-home .folderId=${Number(parts[1] ?? 0)}></teacher-home>`;
-			default: return html`<teacher-home></teacher-home>`;
+			case "folder": return this.weiter(`dozent/ordner/${Number(parts[1] ?? 0)}`);
+			default: return this.weiter("dozent");
 		}
 	}
 }
