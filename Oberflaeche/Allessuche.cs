@@ -58,7 +58,7 @@ public sealed class Allessuche(IServiceScopeFactory bereiche)
 
         alle.AddRange(ordner.Select(o => new Suchtreffer(Ordner, o.Name, null, $"#/folder/{o.Id}", Unscharf.Bewertung(text, o.Name))));
         alle.AddRange(runden.Select(r => new Suchtreffer(Auswertungen, r.QuizTitle, r.StartedUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm"),
-            $"#/session/{r.Id}", Unscharf.Bewertung(text, r.QuizTitle) * 8 / 10)));
+            $"dozent/auswertung/{r.Id}", Unscharf.Bewertung(text, r.QuizTitle) * 8 / 10)));
 
         string[] reihenfolge = [Quizze, Fragen, Ordner, Auswertungen];
         return alle.Where(t => t.Bewertung > 0)

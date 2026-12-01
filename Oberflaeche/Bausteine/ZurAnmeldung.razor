@@ -1,12 +1,28 @@
-@* Abgelaufene Sitzung in einer offenen Seite: zur Anmeldung (Lit, #/login) und danach zurück auf diese Seite. *@
+@* Ohne Recht: angemeldet → Hinweis; abgelaufene Sitzung → zur Anmeldung (Lit, #/login) und danach zurück auf diese Seite. *@
 @inject NavigationManager Navigation
 
-<p>Bitte anmelden …</p>
+@if (angemeldet)
+{
+    <h1>Kein Zugriff</h1>
+    <p>Diese Seite ist nur für Administrator·innen. <a href="dozent">Zur Übersicht</a></p>
+}
+else
+{
+    <p>Bitte anmelden …</p>
+}
 
 @code {
+    private bool angemeldet;
+
+    [CascadingParameter]
+    private Task<AuthenticationState>? Anmeldung { get; set; }
+
+    protected override async Task OnInitializedAsync()
+        => angemeldet = Anmeldung is not null && (await Anmeldung).User.Identity?.IsAuthenticated == true;
+
     protected override void OnAfterRender(bool firstRender)
     {
-        if (firstRender)
+        if (firstRender && !angemeldet)
         {
             var pfad = "/" + Navigation.ToBaseRelativePath(Navigation.Uri);
             Navigation.NavigateTo("#/login?next=" + Uri.EscapeDataString("#/zu" + pfad), forceLoad: true);

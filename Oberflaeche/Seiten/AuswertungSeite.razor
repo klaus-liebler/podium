@@ -1,0 +1,221 @@
+@page "/dozent/auswertung/{Id:int}"
+@attribute [Authorize]
+@inherits DozentSeite
+@using System.Text.Json
+@inject DialogService Dialoge
+@inject IJSRuntime JS
+
+@* Auswertung einer gespielten Runde: Überblick, schwierigste Fragen, Statistik je Frage, Rangliste; CSV (API) und Druckansicht. *@
+<PageTitle>Auswertung @(runde?.QuizTitle) · Podium</PageTitle>
+
+@if (Meldung is { } m)
+{
+    <div class="pd-meldung @(m.Ok ? "ok" : "fehler")" role="status">@m.Text</div>
+}
+
+@if (runde is null)
+{
+    <p class="pd-leise">@(geladen ? "Runde nicht gefunden." : "Lade …")</p>
+}
+else
+{
+    <div class="pd-zeile">
+        <h1 class="pd-raum">📊 @runde.QuizTitle</h1>
+        <a class="pd-knopf leise pd-nicht-drucken" href="api/sessions/@runde.Id/csv" download>⬇ CSV</a>
+        <button type="button" class="pd-knopf leise pd-nicht-drucken" title="Druckansicht – dort „Als PDF speichern“ wählen" @onclick="DruckenAsync">🖨 Drucken / PDF</button>
+        @if (runde.QuizId is > 0 and var quiz)
+        {
+            <a class="pd-knopf leise pd-nicht-drucken" href="@Allessuche.EditorZiel(quiz)">Quiz bearbeiten</a>
+        }
+        <button type="button" class="pd-knopf gefahr pd-nicht-drucken" @onclick="LoeschenAsync">Löschen</button>
+    </div>
+
+    <div class="pd-kpis">
+        <div class="pd-kpi"><b>@runde.StartedUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</b><span>gespielt@(Minuten is { } min ? $" · {min} min" : "")</span></div>
+        <div class="pd-kpi"><b>@spieler.Count</b><span>Teilnehmende</span></div>
+        <div class="pd-kpi"><b>@Gespielt.Count@(fragen.Count > Gespielt.Count ? $" von {fragen.Count}" : "")</b><span>Fragen gespielt</span></div>
+        <div class="pd-kpi"><b>@GesamtQuote %</b><span>der Antworten richtig</span></div>
+    </div>
+
+    @if (fragen.Count == 0)
+    {
+        <p class="pd-meldung fehler">Für diese (ältere) Runde gibt es nur die Rangliste – die Statistik je Frage wird erst seit einem späteren Update gespeichert.</p>
+    }
+
+    @if (Schwierigste.Count > 0)
+    {
+        <h2>Am schwierigsten</h2>
+        <section class="pd-karte">
+            @foreach (var (f, nr) in Schwierigste)
+            {
+                <div class="pd-zeile">
+                    <span class="pd-quote @(Quote(f) < 50 ? "niedrig" : "")">@Quote(f) %</span>
+                    <span><b>Frage @nr:</b> <Markdown Text="@f.Text" NurText /></span>
+                </div>
+            }
+            <p class="pd-leise">Kandidaten zum Wiederholen in der nächsten Vorlesung.</p>
+        </section>
+    }
+
+    @if (fragen.Count > 0)
+    {
+        <h2>Fragen im Einzelnen</h2>
+        @foreach (var (f, i) in fragen.Select((f, i) => (f, i)))
+        {
+            <section class="pd-karte">
+                <div class="pd-zeile">
+                    <b>Frage @(i + 1)</b> <span class="pd-leise">@Art(f.Kind)</span>
+                    <span class="pd-raum"></span>
+                    @if (f.Skipped)
+                    {
+                        <span class="pd-marke-klein">übersprungen</span>
+                    }
+                    else
+                    {
+                        <span class="pd-quote @(Quote(f) < 50 ? "niedrig" : "")">@Quote(f) % richtig</span>
+                        <span class="pd-leise">@f.Correct/@f.Answered · @(f.Answered < f.Players ? $"{f.Players - f.Answered} ohne Antwort · " : "")Ø @((f.AvgMs / 1000).ToString("0.0")) s</span>
+                    }
+                </div>
+                <p><Markdown Text="@f.Text" /></p>
+                @if (!f.Skipped)
+                {
+                    @if (f.Kind == "estimate")
+                    {
+                        <p>Richtig: <b>@Zahl(f.CorrectValue, f.Unit)</b>@(f.Tolerance is > 0 ? $" (± {Zahl(f.Tolerance, "")})" : "") · Median der Schätzungen: <b>@Zahl(f.Median, f.Unit)</b></p>
+                    }
+                    else if (f.Kind == "order")
+                    {
+                        <ol>
+                            @foreach (var o in f.Options)
+                            {
+                                <li><Markdown Text="@o.Text" NurText /></li>
+                            }
+                        </ol>
+                    }
+                    else
+                    {
+                        var max = Math.Max(1, f.Distribution.DefaultIfEmpty(0).Max());
+                        @foreach (var (o, j) in f.Options.Select((o, j) => (o, j)))
+                        {
+                            var n = j < f.Distribution.Count ? f.Distribution[j] : 0;
+                            <div class="pd-balken @(o.Correct ? "richtig" : "")">
+                                <b>@("ABCDEF"[Math.Min(j, 5)])</b>
+                                <span><Markdown Text="@o.Text" NurText />@(o.Correct ? " ✓" : "")</span>
+                                <span class="spur"><i style="width:@(100 * n / max)%"></i></span>
+                                <span class="n">@n</span>
+                            </div>
+                        }
+                    }
+                }
+            </section>
+        }
+    }
+
+    <h2>Rangliste</h2>
+    <section class="pd-karte">
+        <table class="pd-tabelle">
+            <thead><tr><th>Platz</th><th>Name</th><th>Richtig</th><th>Punkte</th></tr></thead>
+            <tbody>
+                @foreach (var p in spieler)
+                {
+                    <tr><td>@(p.Rank).</td><td>@p.Nickname</td><td>@p.CorrectCount@(Gespielt.Count > 0 ? $" / {Gespielt.Count}" : "")</td><td><b>@p.Score.ToString("N0")</b></td></tr>
+                }
+            </tbody>
+        </table>
+    </section>
+    <p class="pd-leise">Die Namen sind selbst gewählte Spitznamen; Podium speichert keine Konten der Teilnehmenden.</p>
+}
+
+@code {
+    private sealed record Option(string Text, bool Correct);
+
+    private sealed record Statistik(string Text, string Kind, List<Option> Options, List<int> Distribution, int Answered, int Correct, int Players,
+        double AvgMs, bool Skipped, double? CorrectValue, double? Tolerance, string Unit, double? Median);
+
+    private sealed record Runde(int Id, int? QuizId, string QuizTitle, DateTime StartedUtc, DateTime? FinishedUtc, string? StatsJson);
+
+    private sealed record Spieler(string Nickname, int Score, int Rank, int CorrectCount);
+
+    private Runde? runde;
+    private List<Spieler> spieler = [];
+    private List<Statistik> fragen = [];
+    private bool geladen;
+
+    [Parameter]
+    public int Id { get; set; }
+
+    private List<Statistik> Gespielt => fragen.Where(f => !f.Skipped).ToList();
+
+    private int GesamtQuote => Gespielt.Sum(f => f.Answered) is var a and > 0 ? (int)Math.Round(100.0 * Gespielt.Sum(f => f.Correct) / a) : 0;
+
+    private int? Minuten => runde?.FinishedUtc is { } ende ? (int)Math.Round((ende - runde.StartedUtc).TotalMinutes) : null;
+
+    private List<(Statistik F, int Nr)> Schwierigste => fragen.Select((f, i) => (F: f, Nr: i + 1)).Where(x => !x.F.Skipped && x.F.Answered > 0)
+        .OrderBy(x => Quote(x.F)).Take(3).ToList();
+
+    private static int Quote(Statistik f) => f.Answered > 0 ? (int)Math.Round(100.0 * f.Correct / f.Answered) : 0;
+
+    private static string Art(string kind) => kind switch { "estimate" => "Schätzfrage", "order" => "Reihenfolge", _ => "Auswahl" };
+
+    private static string Zahl(double? n, string einheit) => n is null ? "–" : n.Value.ToString("0.###") + (string.IsNullOrEmpty(einheit) ? "" : " " + einheit);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var konto = await KontoAsync();
+        (runde, spieler) = await Daten.MitAsync(async db =>
+        {
+            var r = await db.GameSessions.AsNoTracking().Where(s => s.Id == Id && s.OwnerId == konto)
+                .Select(s => new Runde(s.Id, s.QuizId, s.QuizTitle, s.StartedUtc, s.FinishedUtc, s.StatsJson)).FirstOrDefaultAsync();
+            var p = r is null ? [] : await db.GameSessionPlayers.AsNoTracking().Where(x => x.GameSessionId == Id).OrderBy(x => x.Rank)
+                .Select(x => new Spieler(x.Nickname, x.Score, x.Rank, x.CorrectCount)).ToListAsync();
+            return (r, p);
+        });
+        fragen = Lesen(runde?.StatsJson);
+        geladen = true;
+    }
+
+    /// <summary>Statistik je Frage aus dem gespeicherten JSON der Runde (Format der Leinwand).</summary>
+    private static List<Statistik> Lesen(string? json)
+    {
+        if (string.IsNullOrEmpty(json))
+        {
+            return [];
+        }
+
+        static double? Zahlwert(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : null;
+        static string Text(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
+        using var doc = JsonDocument.Parse(json);
+        return doc.RootElement.GetProperty("questions").EnumerateArray().Select(q => new Statistik(
+            Text(q, "text"), Text(q, "kind") is { Length: > 0 } k ? k : "choice",
+            q.TryGetProperty("options", out var opts) ? opts.EnumerateArray().Select(o => new Option(Text(o, "text"), o.TryGetProperty("correct", out var c) && c.GetBoolean())).ToList() : [],
+            q.TryGetProperty("distribution", out var d) ? d.EnumerateArray().Select(x => x.GetInt32()).ToList() : [],
+            (int)(Zahlwert(q, "answered") ?? 0), (int)(Zahlwert(q, "correct") ?? 0), (int)(Zahlwert(q, "players") ?? 0), Zahlwert(q, "avgMs") ?? 0,
+            q.TryGetProperty("skipped", out var s) && s.ValueKind == JsonValueKind.True,
+            Zahlwert(q, "correctValue"), Zahlwert(q, "tolerance"), Text(q, "unit"), Zahlwert(q, "median"))).ToList();
+    }
+
+    private async Task DruckenAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("print");
+        }
+        catch (JSException)
+        {
+            // Drucken nicht möglich
+        }
+    }
+
+    private async Task LoeschenAsync()
+    {
+        if (await Dialoge.Confirm("Diese Auswertung löschen?", "Auswertung löschen",
+                new ConfirmOptions { OkButtonText = "Löschen", CancelButtonText = "Abbrechen" }) != true)
+        {
+            return;
+        }
+
+        var konto = await KontoAsync();
+        await Daten.MitAsync(db => db.GameSessions.Where(x => x.Id == Id && x.OwnerId == konto).ExecuteDeleteAsync());
+        Navigation.NavigateTo("dozent");
+    }
+}

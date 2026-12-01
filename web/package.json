@@ -7,7 +7,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && vite build -c vite.markdown.config.ts",
     "build:analyze": "vite build --mode analyze",
     "typecheck": "tsc --noEmit"
   },

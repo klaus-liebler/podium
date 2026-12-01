@@ -60,7 +60,7 @@ public sealed partial class BefehleTests
         Register.Befehle.Where(b => b.Nummer is not null).OrderBy(b => b.Nummer).Select(b => $"{b.Nummer} {b.Titel}")
             .ShouldBe(["1 Meine Quizze", "2 Neues Quiz", "3 Musik", "4 Papierkorb", "5 Mein Konto", "6 Benutzer", "7 Hilfe und Tastenkürzel"]);
         Register.Suchfeld!.Selektor.ShouldBe("#pd-allessuche");
-        Register.Tooltip("#/music").ShouldBe("Musik öffnen (Alt+3)");
+        Register.Tooltip("dozent/musik").ShouldBe("Musik öffnen (Alt+3)");
     }
 
     [Fact]

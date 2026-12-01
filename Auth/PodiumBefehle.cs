@@ -28,7 +28,10 @@ public static class PodiumBefehle
 
         // Routen der Lit-Oberfläche (main.ts) ohne eigene Nummer
         b.Ausnehmen("folder", "Ordner einer Liste (#/folder/<id>), erreichbar aus „Meine Quizze“ und der Alles-Suche")
-            .Ausnehmen("session", "Auswertung einer Runde (#/session/<id>), erreichbar aus „Meine Quizze“ und der Alles-Suche")
+            .Ausnehmen("session", "leitet weiter auf /dozent/auswertung/<id>")
+            .Ausnehmen("music", "leitet weiter auf /dozent/musik")
+            .Ausnehmen("trash", "leitet weiter auf /dozent/papierkorb")
+            .Ausnehmen("users", "leitet weiter auf /dozent/benutzer")
             .Ausnehmen("host", "Leinwand (Spielbereich)")
             .Ausnehmen("preview", "Szenen-Vorschau auf der Leinwand (Spielbereich)")
             .Ausnehmen("join", "Handy der Teilnehmenden (Spielbereich)")
@@ -36,10 +39,11 @@ public static class PodiumBefehle
             .Ausnehmen("remote", "Fernbedienung auf dem Handy der Lehrperson")
             .Ausnehmen("login", "Anmeldeseite")
             .Ausnehmen("invite", "nur über den Einladungslink mit Token")
-            .Ausnehmen("shared", "nur über den Freigabelink mit Token")
+            .Ausnehmen("shared", "Freigabelink (#/shared/<token>), leitet weiter auf /dozent/geteilt/<token>")
             .Ausnehmen("zu", "Rücksprung nach der Anmeldung auf eine Seite des Dozentenbereichs");
 
         // Blazor-Seiten ohne eigene Nummer
-        b.Ausnehmen("/dozent", "Einstieg, leitet zu „Meine Quizze“");
+        b.Ausnehmen("/dozent", "Einstieg, leitet zu „Meine Quizze“")
+            .Ausnehmen("/dozent/kein-zugriff", "Hinweis, wenn eine Seite nur für Admins ist");
     }
 }

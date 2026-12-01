@@ -51,7 +51,18 @@ public static class AuthApi
                     ctx.Response.StatusCode = 401;
                     return Task.CompletedTask;
                 };
-                o.Events.OnRedirectToAccessDenied = ctx => { ctx.Response.StatusCode = 403; return Task.CompletedTask; };
+                o.Events.OnRedirectToAccessDenied = ctx =>
+                {
+                    // Seite des Dozentenbereichs ohne Recht (z. B. Benutzer ohne Admin): Hinweis auf der Seite selbst statt leerem 403
+                    if (ctx.Request.Path.StartsWithSegments("/dozent"))
+                    {
+                        ctx.Response.Redirect($"{ctx.Request.PathBase}/dozent/kein-zugriff");
+                        return Task.CompletedTask;
+                    }
+
+                    ctx.Response.StatusCode = 403;
+                    return Task.CompletedTask;
+                };
                 // Deaktivierte/gelöschte Konten, neues Passwort, geänderte Admin-Rechte oder zweiter Faktor: Sitzung endet beim nächsten Aufruf
                 o.Events.OnValidatePrincipal = async ctx =>
                 {
@@ -449,7 +460,7 @@ public static class AuthApi
     }
 
     // ------------------------------------------------------------ Einladungen / Zurücksetzen per Einmal-Link
-    static (string token, Invite inv) NewInvite(string kind, int createdBy, TimeSpan valid, string note)
+    internal static (string token, Invite inv) NewInvite(string kind, int createdBy, TimeSpan valid, string note)
     {
         var token = Base64Url(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
         return (token, new Invite { TokenHash = HashToken(token), Kind = kind, CreatedById = createdBy, ExpiresUtc = DateTime.UtcNow + valid, Note = note });
@@ -458,6 +469,8 @@ public static class AuthApi
     static string Base64Url(byte[] b) => Convert.ToBase64String(b).TrimEnd('=').Replace('+', '-').Replace('/', '_');
     /// <summary>Token steht hinter "#" – Browser schicken ihn nie an den Server, er landet also in keinem Zugriffslog</summary>
     static string Link(HttpContext ctx, IConfiguration cfg, string token) => $"{Program.PublicBase(ctx, cfg)}/#/invite/{token}";
+    /// <summary>Einladungs- bzw. Passwort-Link für den Dozentenbereich (Blazor, ohne HttpContext): Basis aus PublicBaseUrl bzw. der Seite.</summary>
+    internal static string LinkFuer(string publicBase, string token) => $"{publicBase.TrimEnd('/')}/#/invite/{token}";
 
     static async Task<Invite?> FindValid(AppDb db, string token)
     {

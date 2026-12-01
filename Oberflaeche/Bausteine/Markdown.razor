@@ -1,0 +1,40 @@
+@* Frage- und Antworttexte mit derselben Markdown-Darstellung wie Leinwand und Handy (wwwroot/markdown.js aus web/src/core/markdown.ts). *@
+@inject IJSRuntime JS
+
+<span class="@(NurText ? "md" : "md pd-md")" @ref="element"></span>
+
+@code {
+    private ElementReference element;
+    private string? gezeigt;
+    private bool gezeigtNurText;
+
+    [Parameter, EditorRequired]
+    public string Text { get; set; } = "";
+
+    /// <summary>Nur Klartext (z. B. in Listen und Balken), ohne Formatierung.</summary>
+    [Parameter]
+    public bool NurText { get; set; }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (gezeigt == Text && gezeigtNurText == NurText)
+        {
+            return;
+        }
+
+        gezeigt = Text;
+        gezeigtNurText = NurText;
+        try
+        {
+            await JS.InvokeVoidAsync("podiumMarkdown.einsetzen", element, Text, NurText);
+        }
+        catch (JSException)
+        {
+            // markdown.js fehlt: der Text bleibt unformatiert
+        }
+        catch (JSDisconnectedException)
+        {
+            // Verbindung schon weg
+        }
+    }
+}

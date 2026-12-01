@@ -1,0 +1,337 @@
+@page "/dozent/musik"
+@page "/dozent/musik/quiz/{QuizId:int}"
+@attribute [Authorize]
+@inherits DozentSeite
+@implements IAsyncDisposable
+@using System.Text.Json
+@using Podium.Music
+@inject DialogService Dialoge
+@inject IJSRuntime JS
+@inject IWebHostEnvironment Umgebung
+@inject Musikordner Ordner
+
+@* Musikmanager: je Abschnitt Stücke wählen – mitgelieferte oder eigene Uploads; mit QuizId eigene Musik nur für dieses Quiz. *@
+<PageTitle>Musik · Podium</PageTitle>
+
+@if (QuizId is > 0)
+{
+    <h1>🎵 Musik für „@quizTitel“</h1>
+    <p class="pd-leise">Eigene Musik nur für dieses Quiz. Abschnitte, in denen hier nichts angehakt ist, nutzen Ihre
+        <a href="dozent/musik">allgemeine Musikauswahl</a> bzw. den Standard der 3D-Welt. <a href="@Allessuche.EditorZiel(QuizId.Value)">← Zurück zum Quiz</a></p>
+}
+else
+{
+    <h1>🎵 Musik für meine Runden</h1>
+    <p class="pd-leise">Wählen Sie pro Abschnitt ein oder mehrere Stücke – bei mehreren wird abwechselnd gespielt. Ist in einer Spalte nichts
+        angehakt, gilt der <b>Standard</b> der jeweiligen 3D-Welt. Die Auswahl gilt für alle Runden dieses Kontos; laufende Leinwände übernehmen
+        sie ab der nächsten Frage. Einzelne Quizze können im Editor eine eigene Musik bekommen.</p>
+}
+
+@if (Meldung is { } m)
+{
+    <div class="pd-meldung @(m.Ok ? "ok" : "fehler")" role="status">@m.Text</div>
+}
+
+<section class="pd-karte">
+    <table class="pd-tabelle">
+        <thead>
+            <tr>
+                <th></th><th>Stück</th>
+                @foreach (var (id, titel, hinweis) in Abschnitte)
+                {
+                    <th class="mitte" title="@hinweis">@titel<br />
+                        @if (Gewaehlt(id).Count > 0)
+                        {
+                            <button type="button" class="pd-knopf leise" style="padding:0 0.4rem" @onclick="() => LeerenAsync(id)">zurücksetzen</button>
+                        }
+                        else
+                        {
+                            <span class="pd-leise">@(QuizId is > 0 ? "wie allgemein" : "Standard")</span>
+                        }
+                    </th>
+                }
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr><td colspan="7"><b>Eigene Stücke</b> @if (eigene.Count > 0) { <span class="pd-leise">(@Mb(eigene.Sum(u => u.Size)) belegt)</span> }</td></tr>
+            @if (eigene.Count == 0)
+            {
+                <tr><td></td><td colspan="6" class="pd-leise">Noch keine eigenen Stücke.</td></tr>
+            }
+            @foreach (var u in eigene)
+            {
+                var verweis = "u:" + u.Id;
+                <tr>
+                    <td><button type="button" class="pd-knopf leise" title="Anhören" @onclick="() => AbspielenAsync(verweis, u.Url, u.Start ?? 0)">@(spielt == verweis ? "⏸" : "▶")</button></td>
+                    <td>
+                        <input class="pd-eingabe" value="@u.Title" @onchange="e => AendernAsync(u, (string?)e.Value, u.Start, u.IntroEnd)" aria-label="Titel" />
+                        <div class="pd-leise">@u.FileName · @Mb(u.Size) ·
+                            ab Sek. <input class="pd-eingabe pd-zahl" type="number" min="0" step="0.5" value="@u.Start" title="Wiedergabe ab Sekunde (z. B. um Stille am Anfang zu überspringen)"
+                                           @onchange="e => AendernAsync(u, u.Title, Zahl(e.Value), u.IntroEnd)" />
+                            · Intro-Ende <input class="pd-eingabe pd-zahl" type="number" min="0" step="0.5" value="@u.IntroEnd" title="Nur Siegerehrung: hier blendet „Nach dem Intro ausblenden“ aus (sonst 18 s)"
+                                                @onchange="e => AendernAsync(u, u.Title, u.Start, Zahl(e.Value))" />
+                        </div>
+                    </td>
+                    @Haken(verweis)
+                    <td><button type="button" class="pd-knopf gefahr" @onclick="() => LoeschenAsync(u)">Löschen</button></td>
+                </tr>
+            }
+            <tr>
+                <td></td>
+                <td colspan="6">
+                    <label class="pd-knopf leise" style="display:inline-block">⬆ Dateien hochladen
+                        <InputFile multiple accept=".mp3,.ogg,.oga,.opus,.m4a,.aac,.wav,.flac,.webm,audio/*" style="display:none" OnChange="HochladenAsync" disabled="@beschaeftigt" />
+                    </label>
+                    <span class="pd-leise">@(beschaeftigt ? "Lädt hoch …" : "MP3, OGG, M4A, WAV, FLAC · max. 30 MB je Datei")</span>
+                </td>
+            </tr>
+            <tr><td colspan="7"><b>Mitgelieferte Stücke</b></td></tr>
+            @foreach (var t in mitgeliefert)
+            {
+                var verweis = "b:" + t.Datei;
+                var pfad = "music/" + t.Datei;
+                <tr>
+                    <td><button type="button" class="pd-knopf leise" title="Anhören" @onclick="() => AbspielenAsync(verweis, pfad, t.Start)">@(spielt == verweis ? "⏸" : "▶")</button></td>
+                    <td><b>@t.Titel</b><div class="pd-leise">@t.Autor · Standard: @string.Join(", ", t.Arten.Select(Art))</div></td>
+                    @Haken(verweis)
+                    <td></td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</section>
+<p class="pd-leise">Nur Musik hochladen, die Sie verwenden dürfen (eigene Stücke, CC0/gemeinfrei, passende Lizenz).
+    Stoppuhr-Ticken, Gong und Effekte laufen unabhängig von der Musik.</p>
+
+@code {
+    private static readonly (string Id, string Titel, string Hinweis)[] Abschnitte =
+    [
+        ("lobby", "Warteraum", "Beitreten, Live-Fragerunde"),
+        ("question", "Fragestellung", "Frage und Antwortzeit (mit Stoppuhr-Ticken)"),
+        ("reveal", "Lösung & Statistik", "Lösungsfolie, Zwischenstand, Endstatistik"),
+        ("podium", "Siegerehrung", "startet mit dem Wachsen des Podests"),
+    ];
+
+    private sealed record Mitgeliefert(string Datei, string Titel, string Autor, double Start, List<string> Arten);
+
+    private List<MusicApi.UploadDto> eigene = [];
+    private List<Mitgeliefert> mitgeliefert = [];
+    private Dictionary<string, List<string>> auswahl = [];
+    private string quizTitel = "";
+    private string? spielt;
+    private bool beschaeftigt;
+
+    [Parameter]
+    public int? QuizId { get; set; }
+
+    private static string Art(string k) => k switch
+    {
+        "lobby" => "Warteraum", "question" => "Frage", "celebrate" => "Feier", "winner" => "Siegerehrung", "tada" => "Tusch", "extra" => "nur bei Auswahl", _ => k,
+    };
+
+    private static string Mb(long n) => (n / 1_000_000.0).ToString("0.#") + " MB";
+
+    private static double? Zahl(object? wert) => double.TryParse(wert?.ToString(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d) ? d : null;
+
+    private List<string> Gewaehlt(string abschnitt) => auswahl.GetValueOrDefault(abschnitt) ?? [];
+
+    private RenderFragment Haken(string verweis) => __builder =>
+    {
+        foreach (var (id, titel, _) in Abschnitte)
+        {
+            <td class="mitte"><input type="checkbox" aria-label="@titel" title="@titel" checked="@Gewaehlt(id).Contains(verweis)" @onchange="e => UmschaltenAsync(id, verweis, e.Value is true)" /></td>
+        }
+    };
+
+    protected override async Task OnParametersSetAsync()
+    {
+        mitgeliefert = MitgelieferteLesen();
+        await LadenAsync();
+    }
+
+    private async Task LadenAsync()
+    {
+        var konto = await KontoAsync();
+        var (u, kontoAuswahl, quiz) = await Daten.MitAsync<(List<MusicApi.UploadDto>, string?, (string Title, string MusicJson)?)>(async db =>
+        {
+            var hochgeladen = await db.MusicUploads.AsNoTracking().Where(m => m.OwnerId == konto).OrderBy(m => m.Title).ToListAsync();
+            var json = await db.Users.AsNoTracking().Where(x => x.Id == konto).Select(x => x.MusicJson).FirstOrDefaultAsync();
+            var q = QuizId is > 0 ? await db.Quizzes.AsNoTracking().Where(x => x.Id == QuizId && x.OwnerId == konto).Select(x => new { x.Title, x.MusicJson }).FirstOrDefaultAsync() : null;
+            return (hochgeladen.Select(MusicApi.Dto).ToList(), json, q is null ? null : (q.Title, q.MusicJson));
+        });
+        eigene = u;
+        if (QuizId is > 0 && quiz is null)
+        {
+            Fehler("Quiz nicht gefunden.");
+            return;
+        }
+
+        quizTitel = quiz?.Title ?? "";
+        auswahl = Woerterbuch(MusicApi.ReadSelection(QuizId is > 0 ? quiz?.MusicJson : kontoAuswahl));
+    }
+
+    private static Dictionary<string, List<string>> Woerterbuch(MusicApi.Selection s) => new()
+    {
+        ["lobby"] = s.Lobby ?? [], ["question"] = s.Question ?? [], ["reveal"] = s.Reveal ?? [], ["podium"] = s.Podium ?? [],
+    };
+
+    private MusicApi.Selection Auswahl() => new(Gewaehlt("lobby"), Gewaehlt("question"), Gewaehlt("reveal"), Gewaehlt("podium"));
+
+    /// <summary>Mitgelieferte Stücke aus wwwroot/music/tracks.json (ohne Doppelte), mit den Abschnitten, in denen sie Standard sind.</summary>
+    private List<Mitgeliefert> MitgelieferteLesen()
+    {
+        var datei = Umgebung.WebRootFileProvider.GetFileInfo("music/tracks.json");
+        if (!datei.Exists)
+        {
+            return [];
+        }
+
+        using var strom = datei.CreateReadStream();
+        using var doc = JsonDocument.Parse(strom);
+        var liste = new Dictionary<string, Mitgeliefert>();
+        void Hinzu(string art, JsonElement e)
+        {
+            if (e.ValueKind != JsonValueKind.Array)
+            {
+                return;
+            }
+
+            foreach (var t in e.EnumerateArray())
+            {
+                var file = t.GetProperty("file").GetString() ?? "";
+                if (!liste.TryGetValue(file, out var b))
+                {
+                    b = new(file, t.TryGetProperty("title", out var ti) ? ti.GetString() ?? file : file, t.TryGetProperty("author", out var au) ? au.GetString() ?? "" : "",
+                        t.TryGetProperty("start", out var st) && st.ValueKind == JsonValueKind.Number ? st.GetDouble() : 0, []);
+                    liste[file] = b;
+                }
+
+                if (!b.Arten.Contains(art))
+                {
+                    b.Arten.Add(art);
+                }
+            }
+        }
+
+        foreach (var p in doc.RootElement.EnumerateObject().Where(p => p.Name != "themes" && !p.Name.StartsWith('_')))
+        {
+            Hinzu(p.Name, p.Value);
+        }
+
+        if (doc.RootElement.TryGetProperty("themes", out var themen))
+        {
+            foreach (var welt in themen.EnumerateObject())
+            {
+                foreach (var p in welt.Value.EnumerateObject())
+                {
+                    Hinzu(p.Name, p.Value);
+                }
+            }
+        }
+
+        return [.. liste.Values];
+    }
+
+    private async Task SpeichernAsync()
+    {
+        var konto = await KontoAsync();
+        var sel = Auswahl();
+        if (QuizId is > 0 and var qid)
+        {
+            var (_, neu) = await Daten.MitAsync(db => MusicApi.QuizAuswahlSpeichernAsync(db, konto, qid, sel));
+            auswahl = Woerterbuch(neu ?? new(null, null, null, null));
+        }
+        else
+        {
+            auswahl = Woerterbuch(await Daten.MitAsync(db => MusicApi.AuswahlSpeichernAsync(db, konto, sel)));
+        }
+    }
+
+    private async Task UmschaltenAsync(string abschnitt, string verweis, bool an)
+    {
+        var liste = Gewaehlt(abschnitt).Where(r => r != verweis).ToList();
+        if (an)
+        {
+            liste.Add(verweis);
+        }
+
+        auswahl[abschnitt] = liste;
+        await SpeichernAsync();
+    }
+
+    private async Task LeerenAsync(string abschnitt)
+    {
+        auswahl[abschnitt] = [];
+        await SpeichernAsync();
+    }
+
+    private async Task AbspielenAsync(string verweis, string url, double start)
+    {
+        try
+        {
+            spielt = await JS.InvokeAsync<bool>("podiumDozent.abspielen", url, start) ? verweis : null;
+        }
+        catch (JSException)
+        {
+            Fehler("Datei lässt sich im Browser nicht abspielen.");
+            spielt = null;
+        }
+    }
+
+    private async Task HochladenAsync(InputFileChangeEventArgs e)
+    {
+        beschaeftigt = true;
+        Meldung = null;
+        var konto = await KontoAsync();
+        var dateien = e.GetMultipleFiles(20);
+        var (fehler, neu) = await Daten.MitAsync(db => MusicApi.HochladenAsync(db, konto, Ordner.Pfad,
+            dateien.Select(f => new MusicApi.Hochladedatei(f.Name, f.Size, () => f.OpenReadStream(MusicApi.MaxFile)))));
+        if (fehler is null)
+        {
+            Erfolg(neu.Count == 1 ? $"„{dateien[0].Name}“ hochgeladen." : $"{neu.Count} Dateien hochgeladen.");
+        }
+        else
+        {
+            Fehler(fehler);
+        }
+
+        beschaeftigt = false;
+        await LadenAsync();
+    }
+
+    private async Task AendernAsync(MusicApi.UploadDto u, string? titel, double? start, double? introEnde)
+    {
+        var konto = await KontoAsync();
+        await Daten.MitAsync(db => MusicApi.AendernAsync(db, konto, u.Id, new MusicApi.UploadPatch(titel, start, introEnde)));
+        await LadenAsync();
+    }
+
+    private async Task LoeschenAsync(MusicApi.UploadDto u)
+    {
+        if (await Dialoge.Confirm($"„{u.Title}“ löschen?", "Stück löschen", new ConfirmOptions { OkButtonText = "Löschen", CancelButtonText = "Abbrechen" }) != true)
+        {
+            return;
+        }
+
+        var konto = await KontoAsync();
+        await Daten.MitAsync(db => MusicApi.LoeschenAsync(db, konto, Ordner.Pfad, u.Id));
+        await LadenAsync();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("podiumDozent.stoppen");
+        }
+        catch (JSException)
+        {
+            // nichts abzuspielen
+        }
+        catch (JSDisconnectedException)
+        {
+            // Verbindung schon weg
+        }
+    }
+}

@@ -14,10 +14,10 @@ public static class Hauptmenue
     [
         new("Quizze", "Meine Quizze", "#/", 1, "übersicht ordner kurse quiz start"),
         new("Quizze", "Neues Quiz", "#/edit/new", 2, "quiz anlegen erstellen editor"),
-        new("Quizze", "Papierkorb", "#/trash", 4, "gelöscht wiederherstellen"),
-        new("Unterricht", "Musik", "#/music", 3, "musik lieder hochladen"),
+        new("Quizze", "Papierkorb", "dozent/papierkorb", 4, "gelöscht wiederherstellen"),
+        new("Unterricht", "Musik", "dozent/musik", 3, "musik lieder hochladen"),
         new("Konto", "Mein Konto", "#/account", 5, "passwort zweiter faktor passkey"),
-        new("Konto", "Benutzer", "#/users", 6, "konten einladungen verwalten", NurAdmin: true),
+        new("Konto", "Benutzer", "dozent/benutzer", 6, "konten einladungen verwalten", NurAdmin: true),
         new("Konto", "Hilfe und Tastenkürzel", "dozent/hilfe", 7, "hilfe tastatur kürzel bedienung"),
     ];
 }

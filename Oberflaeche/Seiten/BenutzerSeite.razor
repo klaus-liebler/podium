@@ -1,0 +1,257 @@
+@page "/dozent/benutzer"
+@attribute [Authorize(Policy = AuthApi.AdminPolicy)]
+@inherits DozentSeite
+@using Microsoft.AspNetCore.Identity
+@inject DialogService Dialoge
+@inject IConfiguration Konfiguration
+@inject IJSRuntime JS
+
+@* Konten und Einladungen (nur Admins): Einladungslink, Passwort-Link, zweiten Faktor zurücksetzen, Admin-Rechte, (de)aktivieren, löschen. *@
+<PageTitle>Benutzer · Podium</PageTitle>
+
+<h1>Benutzer</h1>
+
+@if (Meldung is { } m)
+{
+    <div class="pd-meldung @(m.Ok ? "ok" : "fehler")" role="status">@m.Text</div>
+}
+
+@if (neuerLink is { } l)
+{
+    <section class="pd-karte">
+        <b>@l.Titel</b> – gültig bis @l.Bis.ToLocalTime().ToString("dd.MM.yyyy HH:mm"), nur einmal verwendbar. Der Link wird nicht gespeichert und ist nur jetzt sichtbar.
+        <div class="pd-zeile" style="margin-top:0.5rem">
+            <input class="pd-eingabe pd-raum" readonly value="@l.Link" aria-label="Link" />
+            <button type="button" class="pd-knopf" @onclick="() => KopierenAsync(l.Link)">Kopieren</button>
+            <a class="pd-knopf leise" href="@MailLink(l)">Per E-Mail</a>
+            <button type="button" class="pd-knopf leise" @onclick="() => neuerLink = null">Schließen</button>
+        </div>
+    </section>
+}
+
+<h2>Kolleg·innen einladen</h2>
+<section class="pd-karte">
+    <div class="pd-zeile">
+        <label class="pd-feld pd-raum"><span>Für wen? (Notiz, z. B. Name)</span><input maxlength="100" placeholder="Prof. Erika Muster" @bind="einladungNotiz" /></label>
+        <label class="pd-feld"><span>Gültig</span>
+            <select @bind="einladungTage">
+                <option value="3">3 Tage</option><option value="7">7 Tage</option><option value="14">14 Tage</option><option value="30">30 Tage</option>
+            </select>
+        </label>
+        <label><input type="checkbox" @bind="einladungAdmin" /> Admin-Rechte</label>
+        <button type="button" class="pd-knopf" @onclick="EinladenAsync">Einladungslink erzeugen</button>
+    </div>
+    @if (einladungen.Count > 0)
+    {
+        <table class="pd-tabelle" style="margin-top:0.75rem">
+            <thead><tr><th>Offene Einladung</th><th>Erstellt</th><th>Gültig bis</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var i in einladungen)
+                {
+                    <tr>
+                        <td>@(string.IsNullOrEmpty(i.Note) ? "–" : i.Note) @if (i.IsAdmin) { <span class="pd-marke-klein">Admin</span> }</td>
+                        <td class="pd-leise">@i.CreatedUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</td>
+                        <td class="pd-leise">@i.ExpiresUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</td>
+                        <td class="pd-aktionen"><button type="button" class="pd-knopf gefahr" @onclick="() => ZurueckziehenAsync(i.Id)">Zurückziehen</button></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</section>
+
+<h2>Konten</h2>
+<section class="pd-karte">
+    <table class="pd-tabelle">
+        <thead><tr><th>Name</th><th>Benutzer</th><th>Quizze</th><th>Zuletzt angemeldet</th><th></th></tr></thead>
+        <tbody>
+            @foreach (var u in konten)
+            {
+                <tr style="@(u.Active ? null : "opacity:0.6")">
+                    <td>
+                        <b>@u.DisplayName</b>
+                        @if (u.IsAdmin) { <span class="pd-marke-klein">Admin</span> }
+                        @if (!u.Active) { <span class="pd-marke-klein aus">deaktiviert</span> }
+                        @if (u.Sso) { <span class="pd-marke-klein" title="Anmeldung mit Hochschulkennung">HS</span> }
+                        @if (u.TwoFactorEnabled) { <span class="pd-marke-klein" title="Zweiter Faktor (Authenticator-App) eingerichtet">2FA</span> }
+                        else if (u.IsAdmin) { <span class="pd-marke-klein aus" title="Wird bei der nächsten Anmeldung mit Passwort eingerichtet">2FA fehlt</span> }
+                        @if (u.Passkeys > 0) { <span class="pd-marke-klein" title="Passkeys">🔑 @u.Passkeys</span> }
+                    </td>
+                    <td>@u.UserName @if (!string.IsNullOrEmpty(u.Email)) { <br /><span class="pd-leise">@u.Email</span> }</td>
+                    <td>@u.Quizzes</td>
+                    <td class="pd-leise">@(u.LastLoginUtc?.ToLocalTime().ToString("dd.MM.yyyy HH:mm") ?? "–")</td>
+                    <td class="pd-aktionen">
+                        @if (u.Id == ich)
+                        {
+                            <span class="pd-leise">(Sie)</span>
+                        }
+                        else
+                        {
+                            <button type="button" class="pd-knopf leise" title="Einmal-Link zum Setzen eines neuen Passworts" @onclick="() => PasswortLinkAsync(u)">Passwort-Link</button>
+                            @if (u.TwoFactorEnabled)
+                            {
+                                <button type="button" class="pd-knopf leise" title="Telefon verloren: zweiten Faktor zurücksetzen" @onclick="() => ZweiterFaktorAsync(u)">2FA zurücksetzen</button>
+                            }
+                            <button type="button" class="pd-knopf leise" @onclick="() => AendernAsync(u, !u.IsAdmin, u.Active)">@(u.IsAdmin ? "Admin entziehen" : "Zum Admin machen")</button>
+                            <button type="button" class="pd-knopf leise" @onclick="() => AendernAsync(u, u.IsAdmin, !u.Active)">@(u.Active ? "Deaktivieren" : "Aktivieren")</button>
+                            <button type="button" class="pd-knopf gefahr" @onclick="() => LoeschenAsync(u)">Löschen</button>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</section>
+
+@code {
+    private sealed record Konto(int Id, string UserName, string DisplayName, bool IsAdmin, bool Active, DateTime? LastLoginUtc, bool Sso, string? Email,
+        bool TwoFactorEnabled, int Passkeys, int Quizzes);
+
+    private sealed record Einladung(int Id, string Note, bool IsAdmin, DateTime CreatedUtc, DateTime ExpiresUtc);
+
+    private sealed record NeuerLink(string Titel, string Link, DateTime Bis);
+
+    private List<Konto> konten = [];
+    private List<Einladung> einladungen = [];
+    private NeuerLink? neuerLink;
+    private int ich;
+    private string einladungNotiz = "";
+    private int einladungTage = 7;
+    private bool einladungAdmin;
+
+    private string Basis => Konfiguration["PublicBaseUrl"]?.TrimEnd('/') ?? Navigation.BaseUri.TrimEnd('/');
+
+    protected override async Task OnInitializedAsync()
+    {
+        ich = await KontoAsync();
+        await LadenAsync();
+    }
+
+    private async Task LadenAsync()
+    {
+        var jetzt = DateTime.UtcNow;
+        (konten, einladungen) = await Daten.MitAsync(async db => (
+            await db.Users.AsNoTracking().OrderBy(u => u.UserName).Select(u => new Konto(u.Id, u.UserName, u.DisplayName, u.IsAdmin, u.Active, u.LastLoginUtc,
+                u.SsoId != null, u.Email, u.TwoFactorEnabled, db.UserPasskeys.Count(x => x.UserId == u.Id), db.Quizzes.Count(q => q.OwnerId == u.Id))).ToListAsync(),
+            await db.Invites.AsNoTracking().Where(i => i.Kind == "invite" && i.UsedUtc == null && i.ExpiresUtc > jetzt).OrderByDescending(i => i.CreatedUtc)
+                .Select(i => new Einladung(i.Id, i.Note, i.IsAdmin, i.CreatedUtc, i.ExpiresUtc)).ToListAsync()));
+    }
+
+    private static string MailLink(NeuerLink l) => "mailto:?subject=" + Uri.EscapeDataString("Zugang zu Podium") + "&body=" + Uri.EscapeDataString(
+        $"Hallo,\n\nhier ist Ihr persönlicher Link für Podium (gültig bis {l.Bis.ToLocalTime():dd.MM.yyyy HH:mm}, nur einmal verwendbar):\n\n{l.Link}\n\nViele Grüße");
+
+    private async Task EinladenAsync()
+    {
+        var tage = Math.Clamp(einladungTage, 1, 30);
+        var (token, inv) = AuthApi.NewInvite("invite", ich, TimeSpan.FromDays(tage), einladungNotiz.Trim());
+        inv.IsAdmin = einladungAdmin;
+        await Daten.MitAsync(async db => { db.Invites.Add(inv); await db.SaveChangesAsync(); });
+        neuerLink = new("Einladungslink", AuthApi.LinkFuer(Basis, token), inv.ExpiresUtc);
+        einladungNotiz = "";
+        einladungAdmin = false;
+        await LadenAsync();
+    }
+
+    private async Task ZurueckziehenAsync(int id)
+    {
+        await Daten.MitAsync(db => db.Invites.Where(i => i.Id == id).ExecuteDeleteAsync());
+        await LadenAsync();
+    }
+
+    private async Task PasswortLinkAsync(Konto u)
+    {
+        var (token, inv) = AuthApi.NewInvite("reset", ich, TimeSpan.FromDays(3), $"Passwort für {u.UserName}");
+        inv.UserId = u.Id;
+        await Daten.MitAsync(async db => { db.Invites.Add(inv); await db.SaveChangesAsync(); });
+        neuerLink = new($"Link zum Zurücksetzen des Passworts für {u.DisplayName}", AuthApi.LinkFuer(Basis, token), inv.ExpiresUtc);
+    }
+
+    private async Task ZweiterFaktorAsync(Konto u)
+    {
+        if (await Dialoge.Confirm($"Zweiten Faktor von „{u.UserName}“ zurücksetzen? (z. B. Telefon verloren)", "Zweiten Faktor zurücksetzen",
+                new ConfirmOptions { OkButtonText = "Zurücksetzen", CancelButtonText = "Abbrechen" }) != true)
+        {
+            return;
+        }
+
+        await Daten.DiensteAsync(async d =>
+        {
+            var um = d.GetRequiredService<UserManager<User>>();
+            if (await um.FindByIdAsync(u.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)) is { } konto)
+            {
+                konto.AuthenticatorKeyProtected = null;
+                konto.RecoveryCodes = null;
+                await um.SetTwoFactorEnabledAsync(konto, false);   // erneuert den Stempel
+                d.GetRequiredService<ILogger<AppDb>>().LogInformation("Zweiter Faktor von \"{User}\" zurückgesetzt.", konto.UserName);
+            }
+
+            return 0;
+        });
+        Erfolg($"Zweiter Faktor von {u.DisplayName} zurückgesetzt.");
+        await LadenAsync();
+    }
+
+    private async Task AendernAsync(Konto u, bool admin, bool aktiv)
+    {
+        await Daten.DiensteAsync(async d =>
+        {
+            var db = d.GetRequiredService<AppDb>();
+            var um = d.GetRequiredService<UserManager<User>>();
+            if (await db.Users.FindAsync(u.Id) is not { } konto)
+            {
+                return 0;
+            }
+
+            var rechte = konto.IsAdmin != admin || konto.Active != aktiv;
+            konto.IsAdmin = admin;
+            konto.Active = aktiv;
+            if (aktiv)
+            {
+                konto.AccessFailedCount = 0;   // „Aktivieren“ hebt auch die Sperre nach Fehlversuchen auf
+                konto.LockoutEndUtc = null;
+            }
+
+            if (rechte)
+            {
+                await um.UpdateSecurityStampAsync(konto);   // Rechteänderung beendet Sitzungen
+            }
+            else
+            {
+                await db.SaveChangesAsync();
+            }
+
+            return 0;
+        });
+        await LadenAsync();
+    }
+
+    private async Task LoeschenAsync(Konto u)
+    {
+        if (u.Quizzes > 0)
+        {
+            Fehler("Das Konto besitzt noch Quizze – bitte stattdessen deaktivieren.");
+            return;
+        }
+
+        if (await Dialoge.Confirm($"Konto „{u.UserName}“ löschen?", "Konto löschen", new ConfirmOptions { OkButtonText = "Löschen", CancelButtonText = "Abbrechen" }) != true)
+        {
+            return;
+        }
+
+        await Daten.MitAsync(db => db.Users.Where(x => x.Id == u.Id).ExecuteDeleteAsync());
+        await LadenAsync();
+    }
+
+    private async Task KopierenAsync(string text)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", text);
+            Erfolg("Link kopiert.");
+        }
+        catch (JSException)
+        {
+            Fehler("Kopieren ging nicht – bitte den Link markieren und mit Strg+C kopieren.");
+        }
+    }
+}

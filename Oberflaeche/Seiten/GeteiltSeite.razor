@@ -1,0 +1,91 @@
+@page "/dozent/geteilt/{Token}"
+@attribute [Authorize]
+@inherits DozentSeite
+
+@* Per Link geteiltes Quiz ansehen und als eigene Kopie übernehmen (Empfänger:innen brauchen ein Konto). *@
+<PageTitle>Geteiltes Quiz · Podium</PageTitle>
+
+@if (Meldung is { } m)
+{
+    <div class="pd-meldung @(m.Ok ? "ok" : "fehler")" role="status">@m.Text</div>
+}
+
+@if (quiz is null)
+{
+    <p class="pd-leise">@(geladen ? "Der Link ist ungültig oder wurde zurückgezogen." : "Lade …")</p>
+}
+else
+{
+    <section class="pd-karte" style="max-width:760px">
+        <h1>🔗 @quiz.Title</h1>
+        @if (!string.IsNullOrWhiteSpace(quiz.Description))
+        {
+            <p>@quiz.Description</p>
+        }
+        <p class="pd-leise">Geteilt@(besitzer is null ? "" : $" von {besitzer}") · @quiz.Questions.Count Fragen</p>
+        <ol>
+            @foreach (var f in quiz.Questions.OrderBy(f => f.Order))
+            {
+                <li><Markdown Text="@f.Text" NurText /> <span class="pd-leise">@Art(f.Kind)</span></li>
+            }
+        </ol>
+        <p class="pd-zeile">
+            <span class="pd-raum"></span>
+            <button type="button" class="pd-knopf" disabled="@beschaeftigt" @onclick="KopierenAsync">Als eigene Kopie übernehmen</button>
+        </p>
+        <p class="pd-leise">Die Kopie gehört dann Ihnen – Änderungen daran wirken sich nicht auf das Original aus.</p>
+    </section>
+}
+
+@code {
+    private Quiz? quiz;
+    private string? besitzer;
+    private bool geladen, beschaeftigt;
+
+    [Parameter]
+    public string Token { get; set; } = "";
+
+    private static string Art(string kind) => kind switch { "estimate" => "Schätzfrage", "order" => "Reihenfolge", _ => "" };
+
+    private static Task<Quiz?> Geteilt(AppDb db, string token) => token.Length is < 20 or > 64 ? Task.FromResult<Quiz?>(null)
+        : db.Quizzes.AsNoTracking().Include(q => q.Questions).ThenInclude(q => q.Options).FirstOrDefaultAsync(q => q.ShareToken == token && q.DeletedUtc == null);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        (quiz, besitzer) = await Daten.MitAsync(async db =>
+        {
+            var q = await Geteilt(db, Token);
+            var b = q is null ? null : await db.Users.AsNoTracking().Where(u => u.Id == q.OwnerId).Select(u => u.DisplayName).FirstOrDefaultAsync();
+            return (q, b);
+        });
+        geladen = true;
+    }
+
+    private async Task KopierenAsync()
+    {
+        beschaeftigt = true;
+        var konto = await KontoAsync();
+        var id = await Daten.MitAsync(async db =>
+        {
+            var q = await Geteilt(db, Token);
+            if (q is null)
+            {
+                return 0;
+            }
+
+            var kopie = new Quiz { OwnerId = konto, Theme = q.Theme };
+            (QuizDto.From(q) with { Title = q.Title }).ApplyTo(kopie);
+            db.Quizzes.Add(kopie);
+            await db.SaveChangesAsync();
+            return kopie.Id;
+        });
+        if (id == 0)
+        {
+            beschaeftigt = false;
+            Fehler("Der Link ist ungültig oder wurde zurückgezogen.");
+            return;
+        }
+
+        Navigation.NavigateTo(Allessuche.EditorZiel(id), forceLoad: true);
+    }
+}

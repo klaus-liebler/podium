@@ -1,0 +1,113 @@
+@page "/dozent/papierkorb"
+@attribute [Authorize]
+@inherits DozentSeite
+@inject DialogService Dialoge
+
+<PageTitle>Papierkorb · Podium</PageTitle>
+
+<h1>Papierkorb</h1>
+<p class="pd-leise">Gelöschte Quizze bleiben 30 Tage hier und werden dann endgültig entfernt.</p>
+
+@if (Meldung is { } m)
+{
+    <div class="pd-meldung @(m.Ok ? "ok" : "fehler")" role="status">@m.Text</div>
+}
+
+<section class="pd-karte">
+    @if (quizze is null)
+    {
+        <p class="pd-leise">Lade …</p>
+    }
+    else if (quizze.Count == 0)
+    {
+        <p class="pd-leise">Der Papierkorb ist leer.</p>
+    }
+    else
+    {
+        <table class="pd-tabelle">
+            <thead><tr><th>Titel</th><th>Fragen</th><th>Gelöscht</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var q in quizze)
+                {
+                    <tr>
+                        <td>@q.Titel</td>
+                        <td>@q.Fragen</td>
+                        <td class="pd-leise">@q.Geloescht.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</td>
+                        <td class="pd-aktionen">
+                            <button type="button" class="pd-knopf leise" @onclick="() => WiederherstellenAsync(q)">Wiederherstellen</button>
+                            <button type="button" class="pd-knopf gefahr" @onclick="() => EndgueltigAsync(q)">Endgültig löschen</button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        <p class="pd-zeile" style="margin-top:0.75rem">
+            <button type="button" class="pd-knopf gefahr" @onclick="LeerenAsync">Papierkorb leeren</button>
+        </p>
+    }
+</section>
+
+@code {
+    private sealed record Eintrag(int Id, string Titel, int Fragen, DateTime Geloescht);
+
+    private List<Eintrag>? quizze;
+
+    protected override Task OnInitializedAsync() => LadenAsync();
+
+    private async Task LadenAsync()
+    {
+        var konto = await KontoAsync();
+        quizze = await Daten.MitAsync(db => db.Quizzes.AsNoTracking().Where(q => q.OwnerId == konto && q.DeletedUtc != null)
+            .OrderByDescending(q => q.DeletedUtc).Select(q => new Eintrag(q.Id, q.Title, q.Questions.Count, q.DeletedUtc!.Value)).ToListAsync());
+    }
+
+    private async Task WiederherstellenAsync(Eintrag e)
+    {
+        var konto = await KontoAsync();
+        await Daten.MitAsync(async db =>
+        {
+            var q = await db.Quizzes.FirstOrDefaultAsync(x => x.Id == e.Id && x.OwnerId == konto && x.DeletedUtc != null);
+            if (q is null)
+            {
+                return;
+            }
+
+            q.DeletedUtc = null;
+            // Ordner inzwischen gelöscht? Dann ohne Ordner wiederherstellen
+            if (q.FolderId is int f && !await db.QuizFolders.AnyAsync(x => x.Id == f && x.OwnerId == konto))
+            {
+                q.FolderId = null;
+            }
+
+            await db.SaveChangesAsync();
+        });
+        Erfolg($"„{e.Titel}“ ist wieder in „Meine Quizze“.");
+        await LadenAsync();
+    }
+
+    private async Task EndgueltigAsync(Eintrag e)
+    {
+        if (await Dialoge.Confirm($"„{e.Titel}“ endgültig löschen? Das lässt sich nicht rückgängig machen.", "Endgültig löschen",
+                new ConfirmOptions { OkButtonText = "Endgültig löschen", CancelButtonText = "Abbrechen" }) != true)
+        {
+            return;
+        }
+
+        var konto = await KontoAsync();
+        await Daten.MitAsync(db => db.Quizzes.Where(x => x.Id == e.Id && x.OwnerId == konto && x.DeletedUtc != null).ExecuteDeleteAsync());
+        await LadenAsync();
+    }
+
+    private async Task LeerenAsync()
+    {
+        if (await Dialoge.Confirm($"Alle {quizze?.Count} Quizze im Papierkorb endgültig löschen?", "Papierkorb leeren",
+                new ConfirmOptions { OkButtonText = "Alle endgültig löschen", CancelButtonText = "Abbrechen" }) != true)
+        {
+            return;
+        }
+
+        var konto = await KontoAsync();
+        await Daten.MitAsync(db => db.Quizzes.Where(x => x.OwnerId == konto && x.DeletedUtc != null).ExecuteDeleteAsync());
+        await LadenAsync();
+    }
+}

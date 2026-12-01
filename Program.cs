@@ -28,7 +28,9 @@ builder.Services.AddBefehle(PodiumBefehle.Registrieren);
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();
 builder.Services.AddRadzenComponents();
 builder.Services.AddCascadingAuthenticationState();
-builder.Services.AddSingleton<Podium.Oberflaeche.Allessuche>();   // Tastaturbefehle Alt+Nummer im Dozentenbereich (webkern)
+builder.Services.AddSingleton<Podium.Oberflaeche.Allessuche>();
+builder.Services.AddSingleton<Podium.Oberflaeche.Datenzugriff>();
+builder.Services.AddSingleton(new Podium.Oberflaeche.Musikordner(MusicApi.Dir(builder.Configuration, dbPath)));   // Tastaturbefehle Alt+Nummer im Dozentenbereich (webkern)
 builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(keysPath)).SetApplicationName("Podium");
 builder.Services.AddHttpClient("import", c =>
 {
