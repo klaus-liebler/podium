@@ -31,6 +31,7 @@ public static class PodiumBefehle
             .Ausnehmen("folder", "leitet weiter auf /dozent/ordner/<id>")
             .Ausnehmen("session", "leitet weiter auf /dozent/auswertung/<id>")
             .Ausnehmen("music", "leitet weiter auf /dozent/musik")
+            .Ausnehmen("edit", "leitet weiter auf /dozent/quiz/<id> bzw. /dozent/quiz/neu")
             .Ausnehmen("trash", "leitet weiter auf /dozent/papierkorb")
             .Ausnehmen("users", "leitet weiter auf /dozent/benutzer")
             .Ausnehmen("host", "Leinwand (Spielbereich)")

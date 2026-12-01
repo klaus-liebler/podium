@@ -19,7 +19,7 @@ public sealed class Allessuche(IServiceScopeFactory bereiche)
     public const string Quizze = "Quizze", Fragen = "Fragen", Ordner = "Ordner", Auswertungen = "Auswertungen";
 
     /// <summary>Ziel des Quiz-Editors; <paramref name="frage"/> = Nummer der Frage (1-basiert).</summary>
-    public static string EditorZiel(int quizId, int? frage = null) => frage is { } f ? $"#/edit/{quizId}?frage={f}" : $"#/edit/{quizId}";
+    public static string EditorZiel(int quizId, int? frage = null) => frage is { } f ? $"dozent/quiz/{quizId}?frage={f}" : $"dozent/quiz/{quizId}";
 
     public async Task<IReadOnlyList<Suchtreffer>> SuchenAsync(string? text, int benutzerId, int jeGruppe = 5, CancellationToken abbruch = default)
     {

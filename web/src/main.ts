@@ -20,7 +20,6 @@ import { html, type TemplateResult } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { LightElement, nav } from "./core/util.ts";
 import { kuerzelFuerAnsicht } from "./core/kuerzel.ts";
-import "./views/quiz-editor.ts";
 import "./views/host-view.ts";
 import "./views/player-view.ts";
 import "./views/auth-views.ts";
@@ -73,7 +72,10 @@ export class PodiumApp extends LightElement {
 			case "remote": return html`<remote-view .pin=${parts[1] ?? ""}></remote-view>`;
 			case "join": return html`<player-view .pin=${parts[1] ?? ""}></player-view>`;
 			case "ask": return html`<player-view .pin=${parts[1] ?? ""} .anon=${true}></player-view>`;
-			case "edit": return html`<quiz-editor .quizId=${parts[1] === "new" ? 0 : Number(parts[1] ?? 0)} .folderId=${Number(new URLSearchParams(query).get("folder") ?? 0)}></quiz-editor>`;
+			case "edit": {
+				const q = new URLSearchParams(query), ordner = Number(q.get("folder") ?? 0), frage = Number(q.get("frage") ?? 0);
+				return this.weiter(parts[1] === "new" ? `dozent/quiz/neu${ordner ? `?ordner=${ordner}` : ""}` : `dozent/quiz/${Number(parts[1] ?? 0)}${frage ? `?frage=${frage}` : ""}`);
+			}
 			case "folder": return this.weiter(`dozent/ordner/${Number(parts[1] ?? 0)}`);
 			default: return this.weiter("dozent");
 		}

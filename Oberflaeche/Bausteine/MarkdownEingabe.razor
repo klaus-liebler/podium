@@ -1,0 +1,75 @@
+@*
+    Markdown-Eingabe für Frage-, Antwort- und Erklärungstexte: das Eingabefeld aus web/src/views/md-input.ts (Formatierungsleiste, Vorschau,
+    Bilder per Knopf, Strg+V oder Hineinziehen) über dozent.js, damit Editor, Leinwand und Handy dieselbe Darstellung nutzen.
+*@
+@implements IDisposable
+@inject IJSRuntime JS
+
+<md-input @ref="element" id="@Id" maxlength="@Maxlaenge" rows="@Zeilen" placeholder="@Platzhalter"></md-input>
+
+@code {
+    private ElementReference element;
+    private DotNetObjectReference<MarkdownEingabe>? selbst;
+    private string? zuletzt;
+
+    [Parameter]
+    public string Wert { get; set; } = "";
+
+    [Parameter]
+    public EventCallback<string> WertChanged { get; set; }
+
+    /// <summary>Enter ohne Umschalt (z. B. „nächste Antwort“); ohne Angabe ist Enter ein Zeilenumbruch.</summary>
+    [Parameter]
+    public EventCallback BeiEnter { get; set; }
+
+    [Parameter]
+    public int Maxlaenge { get; set; } = 1000;
+
+    [Parameter]
+    public int Zeilen { get; set; } = 2;
+
+    [Parameter]
+    public string Platzhalter { get; set; } = "";
+
+    [Parameter]
+    public string? Id { get; set; }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        try
+        {
+            if (firstRender)
+            {
+                selbst = DotNetObjectReference.Create(this);
+                zuletzt = Wert;
+                await JS.InvokeVoidAsync("podiumDozent.eingabeVerbinden", element, Wert, selbst, BeiEnter.HasDelegate);
+            }
+            else if (zuletzt != Wert)
+            {
+                zuletzt = Wert;
+                await JS.InvokeVoidAsync("podiumDozent.eingabeSetzen", element, Wert);
+            }
+        }
+        catch (JSException)
+        {
+            // dozent.js fehlt: das Feld bleibt leer
+        }
+        catch (JSDisconnectedException)
+        {
+            // Verbindung schon weg
+        }
+    }
+
+    [JSInvokable]
+    public async Task Geaendert(string wert)
+    {
+        zuletzt = wert;
+        Wert = wert;
+        await WertChanged.InvokeAsync(wert);
+    }
+
+    [JSInvokable]
+    public Task Enter() => BeiEnter.InvokeAsync();
+
+    public void Dispose() => selbst?.Dispose();
+}

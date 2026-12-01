@@ -55,17 +55,17 @@ public sealed class AllessucheTests : IAsyncLifetime
 
         treffer.Where(t => t.Gruppe == Allessuche.Quizze).Select(t => t.Titel).ShouldBe(["Europas Hauptstädte"]);
         (await Suchen("japan", 1)).ShouldBeEmpty();
-        (await Suchen("japan", 2)).Single().Ziel.ShouldBe("#/edit/12?frage=1");
+        (await Suchen("japan", 2)).Single().Ziel.ShouldBe("dozent/quiz/12?frage=1");
     }
 
     [Fact]
     public async Task Frage_oeffnet_den_Editor_an_dieser_Frage_auch_ueber_Antworten_und_mit_Tippfehler()
     {
-        (await Suchen("oesterreich", 1)).Single(t => t.Gruppe == Allessuche.Fragen).Ziel.ShouldBe("#/edit/10?frage=2");
+        (await Suchen("oesterreich", 1)).Single(t => t.Gruppe == Allessuche.Fragen).Ziel.ShouldBe("dozent/quiz/10?frage=2");
         var frankreich = (await Suchen("frankrech", 1)).Single(t => t.Gruppe == Allessuche.Fragen);
         frankreich.Titel.ShouldBe("Welche Stadt ist die Hauptstadt von Frankreich?");
         frankreich.Zusatz.ShouldBe("Europas Hauptstädte · Frage 1");
-        (await Suchen("wien", 1)).ShouldContain(t => t.Ziel == "#/edit/10?frage=2");
+        (await Suchen("wien", 1)).ShouldContain(t => t.Ziel == "dozent/quiz/10?frage=2");
         (await Suchen("geografie", 1)).Single(t => t.Gruppe == Allessuche.Ordner).Ziel.ShouldBe("dozent/ordner/5");
     }
 }

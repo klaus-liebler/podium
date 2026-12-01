@@ -13,7 +13,7 @@ public static class Hauptmenue
     public static IReadOnlyList<Menuepunkt> Punkte { get; } =
     [
         new("Quizze", "Meine Quizze", "dozent", 1, "übersicht ordner kurse quiz start"),
-        new("Quizze", "Neues Quiz", "#/edit/new", 2, "quiz anlegen erstellen editor"),
+        new("Quizze", "Neues Quiz", "dozent/quiz/neu", 2, "quiz anlegen erstellen editor"),
         new("Quizze", "Papierkorb", "dozent/papierkorb", 4, "gelöscht wiederherstellen"),
         new("Unterricht", "Musik", "dozent/musik", 3, "musik lieder hochladen"),
         new("Konto", "Mein Konto", "#/account", 5, "passwort zweiter faktor passkey"),

@@ -63,60 +63,80 @@ public static class AiApi
 
         my.MapPost("/questions", async (HttpRequest req, AppDb db, IDataProtectionProvider dp, IConfiguration cfg, ClaimsPrincipal u, ILogger<AiMarker> log, CancellationToken ct) =>
         {
-            if ((await Key(db, dp, cfg, u.UserId())).key is not { } key) return Results.BadRequest(new { error = "Bitte zuerst unter „Mein Konto“ einen Claude-API-Schlüssel hinterlegen." });
             var form = await req.ReadFormAsync(ct);
-            var text = (form["text"].ToString() ?? "").Trim();
-            var count = Math.Clamp(int.TryParse(form["count"], out var c) ? c : 5, 1, 20);
+            var count = int.TryParse(form["count"], out var c) ? c : 5;
             var file = form.Files.GetFile("file");
-            if (text.Length > MaxText) return Results.BadRequest(new { error = $"Der Text ist zu lang (max. {MaxText / 1000} 000 Zeichen)." });
-            if (file != null && (file.Length > MaxPdf || !file.FileName.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)))
-                return Results.BadRequest(new { error = "Bitte eine PDF-Datei bis 20 MB." });
-            if (text.Length == 0 && file == null) return Results.BadRequest(new { error = "Bitte Text einfügen oder eine PDF-Datei wählen." });
-
-            var content = new List<BetaContentBlockParam>();
-            if (file != null)
-            {
-                using var ms = new MemoryStream();
-                await file.CopyToAsync(ms, ct);
-                content.Add(new BetaRequestDocumentBlock { Source = new BetaBase64PdfSource { Data = Convert.ToBase64String(ms.ToArray()) } });
-            }
-            content.Add(new BetaTextBlockParam { Text = Prompt(count, text) });
-
-            AnthropicClient client = new() { ApiKey = key };
-            BetaMessage msg;
-            try
-            {
-                msg = await client.Beta.Messages.Create(new MessageCreateParams
-                {
-                    Model = Model,
-                    MaxTokens = 16000,
-                    Betas = [AnthropicBeta.ServerSideFallback2026_07_01],
-                    Fallbacks = new Default(),
-                    OutputConfig = new BetaOutputConfig { Effort = Effort.Medium },
-                    System = "Du erstellst Quizfragen für Lehrveranstaltungen an Hochschulen. Antworte ausschließlich mit JSON.",
-                    Messages = [new BetaUserMessageParam { Content = content }],
-                }, ct);
-            }
-            catch (Anthropic.Exceptions.AnthropicUnauthorizedException)
-            {
-                return Results.BadRequest(new { error = "Der Claude-API-Schlüssel wurde abgelehnt. Bitte unter „Mein Konto“ prüfen." });
-            }
-            catch (Anthropic.Exceptions.AnthropicRateLimitException)
-            {
-                return Results.Json(new { error = "Zu viele Anfragen an Claude – bitte kurz warten und erneut versuchen." }, statusCode: 429);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                log.LogWarning(ex, "KI-Vorschläge fehlgeschlagen");
-                return Results.Json(new { error = "Der KI-Dienst ist gerade nicht erreichbar. Bitte später erneut versuchen." }, statusCode: 502);
-            }
-            if (msg.StopReason == "refusal") return Results.BadRequest(new { error = "Der KI-Dienst hat die Anfrage abgelehnt." });
-
-            var answer = string.Concat(msg.Content.Select(b => b.TryPickText(out var t) ? t.Text : ""));
-            var questions = Parse(answer);
-            if (questions.Count == 0) return Results.Json(new { error = "Es kamen keine verwertbaren Vorschläge zurück. Bitte erneut versuchen." }, statusCode: 502);
-            return Results.Ok(new { questions });
+            await using var pdf = file?.OpenReadStream();
+            var (fehler, status, questions) = await VorschlaegeAsync(db, dp, cfg, log, u.UserId(), form["text"].ToString() ?? "", count,
+                file == null ? null : new KiDatei(file.FileName, file.Length, pdf!), ct);
+            return fehler == null ? Results.Ok(new { questions }) : Results.Json(new { error = fehler }, statusCode: status);
         }).DisableAntiforgery(); // Cookie ist SameSite=Strict
+    }
+
+    /// <summary>Ob für dieses Konto KI-Vorschläge möglich sind (eigener oder Server-Schlüssel).</summary>
+    public static async Task<bool> AktivAsync(AppDb db, IDataProtectionProvider dp, IConfiguration cfg, int userId) => (await Key(db, dp, cfg, userId)).key != null;
+
+    /// <summary>PDF für die KI-Vorschläge (API: Formular, Dozentenbereich: Blazor-Dateiauswahl).</summary>
+    public sealed record KiDatei(string Name, long Laenge, Stream Inhalt);
+
+    /// <summary>
+    /// Fragen aus Text und/oder PDF vorschlagen lassen (Claude, mit dem Schlüssel des Kontos bzw. des Servers): Fehlertext und HTTP-Status
+    /// oder die Vorschläge (gleiches Format wie der Editor).
+    /// </summary>
+    public static async Task<(string? Fehler, int Status, List<QuestionDto> Fragen)> VorschlaegeAsync(AppDb db, IDataProtectionProvider dp, IConfiguration cfg,
+        ILogger log, int userId, string text, int count, KiDatei? file, CancellationToken ct)
+    {
+        if ((await Key(db, dp, cfg, userId)).key is not { } key) return ("Bitte zuerst unter „Mein Konto“ einen Claude-API-Schlüssel hinterlegen.", 400, []);
+        text = (text ?? "").Trim();
+        count = Math.Clamp(count, 1, 20);
+        if (text.Length > MaxText) return ($"Der Text ist zu lang (max. {MaxText / 1000} 000 Zeichen).", 400, []);
+        if (file != null && (file.Laenge > MaxPdf || !file.Name.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)))
+            return ("Bitte eine PDF-Datei bis 20 MB.", 400, []);
+        if (text.Length == 0 && file == null) return ("Bitte Text einfügen oder eine PDF-Datei wählen.", 400, []);
+
+        var content = new List<BetaContentBlockParam>();
+        if (file != null)
+        {
+            using var ms = new MemoryStream();
+            await file.Inhalt.CopyToAsync(ms, ct);
+            content.Add(new BetaRequestDocumentBlock { Source = new BetaBase64PdfSource { Data = Convert.ToBase64String(ms.ToArray()) } });
+        }
+        content.Add(new BetaTextBlockParam { Text = Prompt(count, text) });
+
+        AnthropicClient client = new() { ApiKey = key };
+        BetaMessage msg;
+        try
+        {
+            msg = await client.Beta.Messages.Create(new MessageCreateParams
+            {
+                Model = Model,
+                MaxTokens = 16000,
+                Betas = [AnthropicBeta.ServerSideFallback2026_07_01],
+                Fallbacks = new Default(),
+                OutputConfig = new BetaOutputConfig { Effort = Effort.Medium },
+                System = "Du erstellst Quizfragen für Lehrveranstaltungen an Hochschulen. Antworte ausschließlich mit JSON.",
+                Messages = [new BetaUserMessageParam { Content = content }],
+            }, ct);
+        }
+        catch (Anthropic.Exceptions.AnthropicUnauthorizedException)
+        {
+            return ("Der Claude-API-Schlüssel wurde abgelehnt. Bitte unter „Mein Konto“ prüfen.", 400, []);
+        }
+        catch (Anthropic.Exceptions.AnthropicRateLimitException)
+        {
+            return ("Zu viele Anfragen an Claude – bitte kurz warten und erneut versuchen.", 429, []);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            log.LogWarning(ex, "KI-Vorschläge fehlgeschlagen");
+            return ("Der KI-Dienst ist gerade nicht erreichbar. Bitte später erneut versuchen.", 502, []);
+        }
+        if (msg.StopReason == "refusal") return ("Der KI-Dienst hat die Anfrage abgelehnt.", 400, []);
+
+        var answer = string.Concat(msg.Content.Select(b => b.TryPickText(out var t) ? t.Text : ""));
+        var questions = Parse(answer);
+        if (questions.Count == 0) return ("Es kamen keine verwertbaren Vorschläge zurück. Bitte erneut versuchen.", 502, []);
+        return (null, 200, questions);
     }
 
     static string Prompt(int count, string text) => $$"""

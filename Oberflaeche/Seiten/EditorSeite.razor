@@ -1,0 +1,848 @@
+@page "/dozent/quiz/neu"
+@page "/dozent/quiz/{Id:int}"
+@attribute [Authorize]
+@inherits DozentSeite
+@implements IAsyncDisposable
+@using Podium.Oberflaeche.Editor
+@using Podium.Teaching
+@using Microsoft.AspNetCore.DataProtection
+@inject DialogService Dialoge
+@inject IJSRuntime JS
+@inject IConfiguration Konfiguration
+@inject IDataProtectionProvider Schutz
+@inject ILogger<EditorSeite> Log
+
+@*
+    Quiz-Editor: Auswahl (2–6 Antworten, 1..n richtig), Wahr/Falsch, Schätzfrage (Zahl ± Toleranz) und Reihenfolge, je mit Zeit, Punkten,
+    Erklärung zur Lösung und Notizen (nur Fernbedienung). Automatisches Speichern (sobald gültig), Entwurf im Browser, Warnung beim
+    Verlassen, Strg+S, Enter = nächste Antwort, Ziehen zum Umsortieren, Einstellungen für alle Fragen, Fragen aus anderen Quizzen,
+    KI-Vorschläge. ?frage=<n> springt zu einer Frage (Treffer der Alles-Suche).
+*@
+<PageTitle>@(string.IsNullOrWhiteSpace(quiz?.Titel) ? "Quiz bearbeiten" : quiz.Titel) · Podium</PageTitle>
+<NavigationLock ConfirmExternalNavigation="@Ungespeichert" OnBeforeInternalNavigation="VerlassenAsync" />
+
+<div class="pd-zeile">
+    <h1 class="pd-raum">@(Id is null ? "Neues Quiz" : "Quiz bearbeiten")</h1>
+    <a class="pd-knopf leise" href="@(quiz?.OrdnerId is { } oid ? $"dozent/ordner/{oid}" : "dozent")">← Zur Übersicht</a>
+</div>
+
+@if (Meldung is { } m)
+{
+    <div class="pd-meldung @(m.Ok ? "ok" : "fehler")" role="status">@m.Text</div>
+}
+
+@if (entwurf is { } e)
+{
+    <div class="pd-meldung fehler" role="alert">
+        Es gibt einen nicht gespeicherten Entwurf vom @e.Zeit.ToLocalTime().ToString("dd.MM.yyyy HH:mm").
+        <button type="button" class="pd-knopf" @onclick="EntwurfUebernehmen">Wiederherstellen</button>
+        <button type="button" class="pd-knopf leise" @onclick="EntwurfVerwerfenAsync">Verwerfen</button>
+    </div>
+}
+
+@if (quiz is null)
+{
+    <p class="pd-leise">@(nichtGefunden ? "Quiz nicht gefunden." : "Lade …")</p>
+}
+else
+{
+    <section class="pd-karte">
+        <label class="pd-feld"><span>Titel</span>
+            <input id="quiz-titel" class="pd-eingabe" maxlength="120" value="@quiz.Titel" @oninput="e => { quiz.Titel = e.Value?.ToString() ?? string.Empty; Geaendert(); }" /></label>
+        <label class="pd-feld" style="margin-top:0.5rem"><span>Beschreibung (optional)</span>
+            <input class="pd-eingabe" maxlength="300" value="@quiz.Beschreibung" @oninput="e => { quiz.Beschreibung = e.Value?.ToString() ?? string.Empty; Geaendert(); }" /></label>
+        <div class="pd-zeile" style="margin-top:0.5rem">
+            <label class="pd-feld"><span>3D-Welt auf der Leinwand</span>
+                <select class="pd-eingabe" value="@quiz.Welt" @onchange="e => { quiz.Welt = e.Value?.ToString() ?? string.Empty; Geaendert(); }">
+                    <option value="">wie zuletzt gewählt</option>
+                    @foreach (var (wid, wtitel, wsymbol) in Welten)
+                    {
+                        <option value="@wid">@wsymbol @wtitel</option>
+                    }
+                </select></label>
+            <div class="pd-feld"><span>&nbsp;</span>
+                <button type="button" class="pd-knopf leise" title="Szenen-Vorschau dieser Welt im neuen Tab; ungespeicherte Änderungen werden vorher gespeichert"
+                        @onclick="VorschauAsync">👁 Welt ansehen</button></div>
+            <div class="pd-feld"><span>Musik</span>
+                @if (Id is { } mid)
+                {
+                    <a class="pd-knopf leise" href="@($"dozent/musik/quiz/{mid}")" title="Eigene Musik nur für dieses Quiz">🎵 Musik für dieses Quiz</a>
+                }
+                else
+                {
+                    <span class="pd-leise">nach dem ersten Speichern wählbar</span>
+                }
+            </div>
+        </div>
+    </section>
+
+    @if (quiz.Fragen.Count > 1)
+    {
+        <section class="pd-karte pd-zeile">
+            <b>Für alle Fragen:</b>
+            <label>Antwortzeit
+                <select class="pd-eingabe" value="" @onchange="e => FuerAlle(e.Value?.ToString(), zeit: true)">
+                    <option value="">— wählen —</option>
+                    @foreach (var t in EditorFrage.Zeiten)
+                    {
+                        <option value="@t">@t Sekunden</option>
+                    }
+                </select></label>
+            <label>Punkte
+                <select class="pd-eingabe" value="" @onchange="e => FuerAlle(e.Value?.ToString(), zeit: false)">
+                    <option value="">— wählen —</option><option value="1">Standard</option><option value="2">Doppelt</option><option value="0">Ohne Punkte</option>
+                </select></label>
+        </section>
+    }
+
+    @if (quiz.Fragen.Count == 0)
+    {
+        <section class="pd-karte pd-leise">Noch keine Fragen.</section>
+    }
+
+    @foreach (var (f, i) in quiz.Fragen.Select((f, i) => (f, i)))
+    {
+        var probleme = geprueft ? f.Probleme() : [];
+        <section @key="f.Schluessel" id="@($"frage-{i + 1}")" class="pd-karte pd-frage @(probleme.Count > 0 ? "ungueltig" : null) @(ablage == i ? "pd-ablage" : null)"
+                 @ondragover="() => { if (gezogen >= 0) ablage = i; }" @ondragover:preventDefault @ondragleave="() => { if (ablage == i) ablage = -1; }"
+                 @ondrop="() => Ablegen(i)">
+            <div class="pd-zeile">
+                <span class="pd-griff" draggable="true" title="Ziehen zum Verschieben" aria-hidden="true"
+                      @ondragstart="() => gezogen = i" @ondragend="() => { gezogen = -1; ablage = -1; }">⠿</span>
+                <b>Frage @(i + 1)</b>
+                <select class="pd-eingabe" aria-label="Fragetyp" value="@f.Typ" @onchange="e => TypAendern(f, e.Value)">
+                    <option value="choice">Auswahl</option><option value="tf">Wahr/Falsch</option><option value="estimate">Schätzfrage</option><option value="order">Reihenfolge</option>
+                </select>
+                <span class="pd-raum"></span>
+                <button type="button" class="pd-knopf leise" disabled="@(i == 0)" title="Nach oben" aria-label="Nach oben" @onclick="() => Tauschen(i, i - 1)">↑</button>
+                <button type="button" class="pd-knopf leise" disabled="@(i == quiz.Fragen.Count - 1)" title="Nach unten" aria-label="Nach unten" @onclick="() => Tauschen(i, i + 1)">↓</button>
+                <button type="button" class="pd-knopf leise" @onclick="() => { quiz.Fragen.Insert(i + 1, f.Kopie()); Geaendert(); }">Duplizieren</button>
+                <button type="button" class="pd-knopf gefahr" @onclick="() => FrageLoeschenAsync(i)">Löschen</button>
+            </div>
+            @if (probleme.Count > 0)
+            {
+                <div class="pd-meldung fehler" role="alert">@string.Join(" · ", probleme.Select(p => "⚠ " + p))</div>
+            }
+            <div class="pd-feld"><span>Fragetext</span>
+                <MarkdownEingabe Id="@($"fragetext-{i + 1}")" Wert="@f.Text" WertChanged="v => { f.Text = v; Geaendert(); }" Maxlaenge="1000" Zeilen="2" Platzhalter="Fragetext" /></div>
+            <div class="pd-zeile" style="margin:0.5rem 0">
+                <label class="pd-feld"><span>Antwortzeit</span>
+                    <select class="pd-eingabe" value="@f.Zeit" @onchange="e => { f.Zeit = Ganzzahl(e.Value, 20); Geaendert(); }">
+                        @foreach (var t in EditorFrage.Zeiten)
+                        {
+                            <option value="@t">@t Sekunden</option>
+                        }
+                    </select></label>
+                <label class="pd-feld"><span>Punkte</span>
+                    <select class="pd-eingabe" value="@f.Punkte" @onchange="e => { f.Punkte = Ganzzahl(e.Value, 1); Geaendert(); }">
+                        <option value="1">Standard</option><option value="2">Doppelt</option><option value="0">Ohne Punkte</option>
+                    </select></label>
+            </div>
+            @if (f.Art == "estimate")
+            {
+                <div class="pd-zeile">
+                    <label class="pd-feld"><span>Richtiger Wert</span>
+                        <input class="pd-eingabe" inputmode="decimal" value="@EditorFrage.Zahl(f.Wert)" @oninput="e => { f.Wert = EditorFrage.ZahlLesen(e.Value?.ToString()); Geaendert(); }" /></label>
+                    <label class="pd-feld"><span>Toleranz (±) – zählt noch als richtig</span>
+                        <input class="pd-eingabe" inputmode="decimal" value="@EditorFrage.Zahl(f.Toleranz)" @oninput="e => { f.Toleranz = EditorFrage.ZahlLesen(e.Value?.ToString()) ?? 0; Geaendert(); }" /></label>
+                    <label class="pd-feld"><span>Einheit (optional)</span>
+                        <input class="pd-eingabe" maxlength="12" placeholder="z. B. m, %, €" value="@f.Einheit" @oninput="e => { f.Einheit = e.Value?.ToString() ?? string.Empty; Geaendert(); }" /></label>
+                </div>
+                <p class="pd-leise">Richtig sind Schätzungen von @EditorFrage.Zahl(f.Wert - f.Toleranz) bis @EditorFrage.Zahl(f.Wert + f.Toleranz) @f.Einheit. Auf der Leinwand
+                    erscheinen danach Mittelwert, Median und die drei besten Schätzungen.</p>
+            }
+            else
+            {
+                var reihenfolge = f.Art == "order";
+                <div class="pd-leise"><b>@(reihenfolge ? "Elemente in der richtigen Reihenfolge (2–6) – auf den Handys erscheinen sie gemischt" : "Antwortmöglichkeiten (2–6, mindestens eine richtig) – Enter springt zur nächsten")</b></div>
+                @foreach (var (a, j) in f.Antworten.Select((a, j) => (a, j)))
+                {
+                    <div @key="a.Schluessel" class="pd-antwort">
+                        <span class="pd-buchstabe">@(reihenfolge ? $"{j + 1}." : "ABCDEF"[j].ToString())</span>
+                        <MarkdownEingabe Id="@($"antwort-{i + 1}-{j + 1}")" Wert="@a.Text" WertChanged="v => { a.Text = v; Geaendert(); }" BeiEnter="() => NaechsteAntwortAsync(f, i, j)"
+                                         Maxlaenge="300" Zeilen="1" Platzhalter="@(reihenfolge ? $"Element {j + 1}" : $"Antwort {"ABCDEF"[j]}")" />
+                        @if (!reihenfolge)
+                        {
+                            <label><input type="checkbox" checked="@a.Richtig" @onchange="e => { a.Richtig = e.Value is true; Geaendert(); }" /> richtig</label>
+                        }
+                        <button type="button" class="pd-knopf leise" disabled="@(f.Antworten.Count <= 2)" title="Entfernen" aria-label="Entfernen" @onclick="() => { f.Antworten.RemoveAt(j); Geaendert(); }">✕</button>
+                    </div>
+                }
+                <button type="button" class="pd-knopf leise" disabled="@(f.Antworten.Count >= 6)" @onclick="() => { f.Antworten.Add(new EditorAntwort { Richtig = reihenfolge }); Geaendert(); }">+ @(reihenfolge ? "Element" : "Antwort")</button>
+            }
+            <details open="@(!string.IsNullOrEmpty(f.Erklaerung) || !string.IsNullOrEmpty(f.Notizen))" style="margin-top:0.75rem">
+                <summary>Erklärung zur Lösung und Notizen</summary>
+                <div class="pd-feld"><span>Erklärung (erscheint mit der Lösung auf Leinwand und Handys)</span>
+                    <MarkdownEingabe Wert="@f.Erklaerung" WertChanged="v => { f.Erklaerung = v; Geaendert(); }" Maxlaenge="2000" Zeilen="2" Platzhalter="Warum ist das die richtige Antwort?" /></div>
+                <label class="pd-feld"><span>Notizen für mich (nur auf der Fernbedienung sichtbar)</span>
+                    <textarea class="pd-eingabe" rows="2" maxlength="2000" placeholder="z. B. Hinweis zum Weiterleiten auf das nächste Kapitel"
+                              @oninput="e => { f.Notizen = e.Value?.ToString() ?? string.Empty; Geaendert(); }">@f.Notizen</textarea></label>
+            </details>
+        </section>
+    }
+
+    <div class="pd-zeile pd-karte">
+        <button type="button" class="pd-knopf leise" @onclick="() => Hinzu(EditorFrage.Neu())">+ Auswahl</button>
+        <button type="button" class="pd-knopf leise" @onclick="() => Hinzu(EditorFrage.Neu(Tf))">+ Wahr/Falsch</button>
+        <button type="button" class="pd-knopf leise" @onclick="() => Hinzu(EditorFrage.Neu(Schaetz))">+ Schätzfrage</button>
+        <button type="button" class="pd-knopf leise" @onclick="() => Hinzu(EditorFrage.Neu(Reihe))">+ Reihenfolge</button>
+        <button type="button" class="pd-knopf leise" title="Fragen aus einem anderen eigenen Quiz übernehmen" @onclick="PoolOeffnenAsync">📋 Aus anderem Quiz</button>
+        <button type="button" class="pd-knopf leise" title="Fragen aus Text oder PDF vorschlagen lassen (Claude)" @onclick="KiOeffnenAsync">✨ KI-Vorschläge</button>
+    </div>
+
+    <div class="pd-zeile pd-karte pd-speichernleiste">
+        <span role="status" class="pd-leise">@StatusText</span>
+        <span class="pd-raum"></span>
+        <span class="pd-leise">@quiz.Fragen.Count Frage(n)</span>
+        <button type="button" class="pd-knopf" title="Speichern (Strg+S)" @onclick="Speichern">Speichern</button>
+    </div>
+}
+
+@if (pool is { } p)
+{
+    <div class="pd-dialog-grund" @onclick="() => pool = null">
+        <div class="pd-dialog" role="dialog" aria-label="Fragen aus anderem Quiz" @onclick:stopPropagation>
+            <h2>📋 Fragen aus einem anderen Quiz</h2>
+            <label class="pd-feld"><span>Quiz</span>
+                <select class="pd-eingabe" @onchange="e => PoolQuizAsync(int.TryParse(e.Value?.ToString(), out var x) ? x : 0)">
+                    <option value="0">— wählen —</option>
+                    @foreach (var (qid, titel, anzahl) in p.Quizze)
+                    {
+                        <option value="@qid" selected="@(qid == p.QuizId)">@titel (@anzahl)</option>
+                    }
+                </select></label>
+            @if (p.Fragen.Count > 0)
+            {
+                <div class="pd-auswahlliste">
+                    <label><input type="checkbox" checked="@(p.Gewaehlt.Count == p.Fragen.Count)" @onchange="e => p.Gewaehlt = e.Value is true ? [.. Enumerable.Range(0, p.Fragen.Count)] : []" /> alle</label>
+                    @foreach (var (pf, pi) in p.Fragen.Select((x, k) => (x, k)))
+                    {
+                        <label><input type="checkbox" checked="@p.Gewaehlt.Contains(pi)" @onchange="e => { if (e.Value is true) p.Gewaehlt.Add(pi); else p.Gewaehlt.Remove(pi); }" />
+                            @(pi + 1). <Markdown Text="@pf.Text" NurText /> <span class="pd-leise">@Typname(pf.Typ)</span></label>
+                    }
+                </div>
+            }
+            <div class="pd-zeile" style="margin-top:1rem"><span class="pd-raum"></span>
+                <button type="button" class="pd-knopf leise" @onclick="() => pool = null">Abbrechen</button>
+                <button type="button" class="pd-knopf" disabled="@(p.Gewaehlt.Count == 0)" @onclick="() => { Uebernehmen(p.Gewaehlt.Order().Select(k => p.Fragen[k])); pool = null; }">
+                    @(p.Gewaehlt.Count > 0 ? $"{p.Gewaehlt.Count} übernehmen" : "Übernehmen")</button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (ki is { } k)
+{
+    <div class="pd-dialog-grund" @onclick="() => { if (!k.Laeuft) ki = null; }">
+        <div class="pd-dialog" role="dialog" aria-label="KI-Vorschläge" @onclick:stopPropagation>
+            <h2>✨ Fragen vorschlagen lassen</h2>
+            @if (!k.Aktiv)
+            {
+                <p>Für KI-Vorschläge brauchen Sie einen eigenen <b>Claude-API-Schlüssel</b> (von console.anthropic.com). Hinterlegen Sie ihn unter
+                    <a href="#/account">Mein Konto</a> – er wird verschlüsselt gespeichert und nur für Ihre Anfragen verwendet.</p>
+                <div class="pd-zeile"><span class="pd-raum"></span><button type="button" class="pd-knopf leise" @onclick="() => ki = null">Schließen</button></div>
+            }
+            else
+            {
+                <p class="pd-meldung fehler">Der eingefügte Text bzw. die PDF-Datei wird zur Auswertung an <b>Anthropic (Claude)</b> übertragen und über Ihren
+                    API-Schlüssel abgerechnet. Bitte keine personenbezogenen oder vertraulichen Inhalte verwenden. Prüfen Sie jeden Vorschlag, bevor Sie ihn übernehmen.</p>
+                @if (k.Ergebnisse.Count > 0)
+                {
+                    <div class="pd-auswahlliste">
+                        @foreach (var (kf, ki2) in k.Ergebnisse.Select((x, n) => (x, n)))
+                        {
+                            <label><input type="checkbox" checked="@k.Gewaehlt.Contains(ki2)" @onchange="e => { if (e.Value is true) k.Gewaehlt.Add(ki2); else k.Gewaehlt.Remove(ki2); }" />
+                                <b><Markdown Text="@kf.Text" NurText /></b> <span class="pd-leise">@Typname(kf.Typ)</span><br />
+                                <span class="pd-leise">@(kf.Art == "estimate" ? $"→ {EditorFrage.Zahl(kf.Wert)} {kf.Einheit} (± {EditorFrage.Zahl(kf.Toleranz)})" : string.Join(" · ", kf.Antworten.Select((a, n) => (kf.Art == "order" ? $"{n + 1}. " : "") + Allessuche.Klartext(a.Text) + (a.Richtig && kf.Art == "choice" ? " ✓" : ""))))</span>
+                                @if (!string.IsNullOrEmpty(kf.Erklaerung))
+                                {
+                                    <br /><span class="pd-leise">💡 @Allessuche.Klartext(kf.Erklaerung)</span>
+                                }
+                            </label>
+                        }
+                    </div>
+                    <div class="pd-zeile" style="margin-top:1rem">
+                        <button type="button" class="pd-knopf leise" @onclick="() => { k.Ergebnisse = []; k.Gewaehlt = []; }">← Neu anfragen</button>
+                        <span class="pd-raum"></span>
+                        <button type="button" class="pd-knopf leise" @onclick="() => ki = null">Abbrechen</button>
+                        <button type="button" class="pd-knopf" disabled="@(k.Gewaehlt.Count == 0)" @onclick="() => { Uebernehmen(k.Gewaehlt.Order().Select(n => k.Ergebnisse[n])); ki = null; }">@k.Gewaehlt.Count übernehmen</button>
+                    </div>
+                }
+                else
+                {
+                    <label class="pd-feld"><span>Text (z. B. Abschnitt aus dem Skript)</span>
+                        <textarea class="pd-eingabe" rows="8" maxlength="150000" disabled="@k.Laeuft" @bind="k.Text"></textarea></label>
+                    <div class="pd-zeile" style="margin-top:0.5rem">
+                        <label class="pd-feld pd-raum"><span>… und/oder PDF (Folien, Skript, max. 20 MB)</span>
+                            <InputFile accept=".pdf,application/pdf" disabled="@k.Laeuft" OnChange="e => k.Datei = e.File" /></label>
+                        <label class="pd-feld"><span>Anzahl Fragen</span>
+                            <select class="pd-eingabe" disabled="@k.Laeuft" @bind="k.Anzahl">
+                                @foreach (var n in new[] { 3, 5, 8, 10, 15 })
+                                {
+                                    <option value="@n">@n</option>
+                                }
+                            </select></label>
+                    </div>
+                    @if (k.Fehler is { } kfehler)
+                    {
+                        <div class="pd-meldung fehler">@kfehler</div>
+                    }
+                    <div class="pd-zeile" style="margin-top:1rem"><span class="pd-raum"></span>
+                        <button type="button" class="pd-knopf leise" disabled="@k.Laeuft" @onclick="() => ki = null">Abbrechen</button>
+                        <button type="button" class="pd-knopf" disabled="@k.Laeuft" @onclick="KiStartenAsync">@(k.Laeuft ? "Claude denkt nach … (bis zu einer Minute)" : "Vorschläge erzeugen")</button>
+                    </div>
+                }
+            }
+        </div>
+    </div>
+}
+
+@code {
+    private static readonly (string Id, string Titel, string Symbol)[] Welten =
+    [
+        ("studio", "Gameshow-Studio", "🎤"), ("campus", "Campus-Insel", "🏫"), ("space", "Weltraum-Arena", "🚀"), ("stadium", "Stadion", "🏟️"),
+        ("nature", "Apfelwiese", "🍎"), ("osnabrueck", "Osnabrück", "⛪"), ("calm", "Ruhige Bühne", "🌙"),
+    ];
+
+    private const int AutoSpeichernMs = 2500;
+
+    private const string Tf = "tf", Schaetz = "estimate", Reihe = "order";
+
+    private static int Ganzzahl(object? wert, int vorgabe) => int.TryParse(wert?.ToString(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : vorgabe;
+
+    private void TypAendern(EditorFrage f, object? wert)
+    {
+        f.TypSetzen(wert?.ToString() is { Length: > 0 } t ? t : "choice");
+        Geaendert();
+    }
+
+    private sealed record Entwurf(DateTime Zeit, string Json);
+
+    private sealed class Pool
+    {
+        public List<(int Id, string Titel, int Anzahl)> Quizze { get; init; } = [];
+
+        public int QuizId { get; set; }
+
+        public List<EditorFrage> Fragen { get; set; } = [];
+
+        public HashSet<int> Gewaehlt { get; set; } = [];
+    }
+
+    private sealed class Ki
+    {
+        public bool Aktiv { get; init; }
+
+        public string Text { get; set; } = "";
+
+        public int Anzahl { get; set; } = 5;
+
+        public IBrowserFile? Datei { get; set; }
+
+        public bool Laeuft { get; set; }
+
+        public string? Fehler { get; set; }
+
+        public List<EditorFrage> Ergebnisse { get; set; } = [];
+
+        public HashSet<int> Gewaehlt { get; set; } = [];
+    }
+
+    private EditorQuiz? quiz;
+    private string gespeichert = "";
+    private bool nichtGefunden, geprueft, sprungErledigt;
+    private string status = "";
+    private string gespeichertUm = "";
+    private Entwurf? entwurf;
+    private Pool? pool;
+    private Ki? ki;
+    private int gezogen = -1, ablage = -1;
+    private string? fokusNachRendern;
+    private Timer? uhr;
+    private DotNetObjectReference<EditorSeite>? selbst;
+
+    [Parameter]
+    public int? Id { get; set; }
+
+    [SupplyParameterFromQuery(Name = "ordner")]
+    public int? Ordner { get; set; }
+
+    [SupplyParameterFromQuery(Name = "frage")]
+    public int? Frage { get; set; }
+
+    private bool Ungespeichert => quiz is not null && quiz.AlsJson() != gespeichert;
+
+    private string EntwurfSchluessel => $"podium-entwurf-{(Id is { } i ? i.ToString(System.Globalization.CultureInfo.InvariantCulture) : "neu")}";
+
+    private string StatusText => status switch
+    {
+        "dirty" => Id is not null ? "Ungespeicherte Änderungen – wird automatisch gespeichert" : "Noch nicht gespeichert",
+        "saving" => "Speichert …",
+        "saved" => $"✓ Gespeichert {gespeichertUm}",
+        "invalid" => "Nicht automatisch gespeichert: Es fehlen noch Angaben (Entwurf im Browser gesichert)",
+        _ => Id is not null ? "Änderungen werden automatisch gespeichert" : "",
+    };
+
+    private static string Typname(string typ) => typ switch { "tf" => "Wahr/Falsch", "estimate" => "Schätzfrage", "order" => "Reihenfolge", _ => "Auswahl" };
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var konto = await KontoAsync();
+        if (Id is { } id)
+        {
+            var dto = await Daten.MitAsync(async db =>
+            {
+                var q = await db.Quizzes.AsNoTracking().Include(x => x.Questions).ThenInclude(x => x.Options)
+                    .FirstOrDefaultAsync(x => x.Id == id && x.OwnerId == konto && x.DeletedUtc == null);
+                return q is null ? null : QuizDto.From(q);
+            });
+            if (dto is null)
+            {
+                nichtGefunden = true;
+                quiz = null;
+                return;
+            }
+
+            quiz = EditorQuiz.Von(dto);
+        }
+        else
+        {
+            quiz = new EditorQuiz { OrdnerId = Ordner, Fragen = [EditorFrage.Neu()] };
+        }
+
+        gespeichert = quiz.AlsJson();
+        status = "";
+        sprungErledigt = false;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        try
+        {
+            if (firstRender)
+            {
+                selbst = DotNetObjectReference.Create(this);
+                await JS.InvokeVoidAsync("podiumDozent.speichernMit", selbst);
+            }
+
+            if (fokusNachRendern is { } ziel)
+            {
+                fokusNachRendern = null;
+                await JS.InvokeVoidAsync("podiumDozent.fokus", ziel);
+            }
+
+            if (quiz is not null && !sprungErledigt)
+            {
+                sprungErledigt = true;
+                // Entwurf aus einer früheren Sitzung (Tab geschlossen, Verbindung weg)?
+                var json = await JS.InvokeAsync<string?>("podiumDozent.entwurfLesen", EntwurfSchluessel);
+                if (json is not null && System.Text.Json.JsonSerializer.Deserialize<Entwurf>(json) is { } e && e.Json != gespeichert)
+                {
+                    entwurf = e;
+                    StateHasChanged();
+                }
+
+                if (Frage is { } n and > 0 && n <= quiz.Fragen.Count)
+                {
+                    await JS.InvokeVoidAsync("podiumDozent.fokus", $"#frage-{n}");
+                }
+            }
+        }
+        catch (JSException)
+        {
+            // dozent.js fehlt
+        }
+        catch (JSDisconnectedException)
+        {
+            // Verbindung schon weg
+        }
+    }
+
+    // ------------------------------------------------------------ Ändern
+    private void Geaendert()
+    {
+        status = Ungespeichert ? "dirty" : status == "dirty" ? "" : status;
+        _ = JsAsync("podiumDozent.ungespeichert", Ungespeichert);
+        uhr?.Dispose();
+        uhr = new Timer(_ => InvokeAsync(async () =>
+        {
+            await EntwurfSichernAsync();
+            if (Id is not null && Ungespeichert)
+            {
+                await SpeichernAsync(auto: true);
+            }
+
+            StateHasChanged();
+        }), null, AutoSpeichernMs, Timeout.Infinite);
+    }
+
+    private async Task JsAsync(string funktion, params object?[] argumente)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync(funktion, argumente);
+        }
+        catch (JSException)
+        {
+            // dozent.js fehlt
+        }
+        catch (JSDisconnectedException)
+        {
+            // Verbindung schon weg
+        }
+    }
+
+    private Task EntwurfSichernAsync() => quiz is null ? Task.CompletedTask
+        : JsAsync("podiumDozent.entwurfSichern", EntwurfSchluessel, Ungespeichert ? System.Text.Json.JsonSerializer.Serialize(new Entwurf(DateTime.UtcNow, quiz.AlsJson())) : null);
+
+    private void EntwurfUebernehmen()
+    {
+        if (entwurf is null || quiz is null || EditorQuiz.AusJson(entwurf.Json) is not { } e)
+        {
+            return;
+        }
+
+        e.Id = quiz.Id;
+        quiz = e;
+        entwurf = null;
+        Erfolg("Entwurf wiederhergestellt – noch nicht gespeichert.");
+        Geaendert();
+    }
+
+    private async Task EntwurfVerwerfenAsync()
+    {
+        entwurf = null;
+        await JsAsync("podiumDozent.entwurfSichern", EntwurfSchluessel, null);
+    }
+
+    private void Tauschen(int a, int b)
+    {
+        (quiz!.Fragen[a], quiz.Fragen[b]) = (quiz.Fragen[b], quiz.Fragen[a]);
+        Geaendert();
+    }
+
+    private void Ablegen(int nach)
+    {
+        var von = gezogen;
+        gezogen = -1;
+        ablage = -1;
+        if (von < 0 || von == nach || quiz is null)
+        {
+            return;
+        }
+
+        var f = quiz.Fragen[von];
+        quiz.Fragen.RemoveAt(von);
+        quiz.Fragen.Insert(nach, f);
+        Geaendert();
+    }
+
+    private async Task FrageLoeschenAsync(int i)
+    {
+        if (await Dialoge.Confirm($"Frage {i + 1} löschen?", "Frage löschen", new ConfirmOptions { OkButtonText = "Löschen", CancelButtonText = "Abbrechen" }) != true)
+        {
+            return;
+        }
+
+        quiz!.Fragen.RemoveAt(i);
+        Geaendert();
+    }
+
+    private void Hinzu(EditorFrage f)
+    {
+        quiz!.Fragen.Add(f);
+        Geaendert();
+    }
+
+    /// <summary>Enter in einer Antwort: zur nächsten springen bzw. eine neue anlegen.</summary>
+    private async Task NaechsteAntwortAsync(EditorFrage f, int i, int j)
+    {
+        if (j == f.Antworten.Count - 1)
+        {
+            if (f.Antworten.Count >= 6)
+            {
+                return;
+            }
+
+            f.Antworten.Add(new EditorAntwort { Richtig = f.Art == "order" });
+            Geaendert();
+            fokusNachRendern = $"#antwort-{i + 1}-{j + 2}";   // erst nach dem Rendern gibt es das neue Feld
+            StateHasChanged();
+            return;
+        }
+
+        await JsAsync("podiumDozent.fokus", $"#antwort-{i + 1}-{j + 2}");
+    }
+
+    private void FuerAlle(string? wert, bool zeit)
+    {
+        if (!int.TryParse(wert, out var n) || (zeit && n == 0) || quiz is null)
+        {
+            return;
+        }
+
+        foreach (var f in quiz.Fragen)
+        {
+            if (zeit)
+            {
+                f.Zeit = n;
+            }
+            else
+            {
+                f.Punkte = n;
+            }
+        }
+
+        Erfolg(zeit ? $"Alle Fragen: {n} Sekunden." : "Punkte für alle Fragen gesetzt.");
+        Geaendert();
+    }
+
+    private void Uebernehmen(IEnumerable<EditorFrage> fragen)
+    {
+        var liste = fragen.Select(f => f.Kopie()).ToList();
+        if (liste.Count == 0 || quiz is null)
+        {
+            return;
+        }
+
+        // leere Startfrage ersetzen
+        if (quiz.Fragen.Count == 1 && string.IsNullOrWhiteSpace(quiz.Fragen[0].Text) && quiz.Fragen[0].Antworten.All(a => string.IsNullOrWhiteSpace(a.Text)))
+        {
+            quiz.Fragen.Clear();
+        }
+
+        quiz.Fragen.AddRange(liste);
+        Erfolg(liste.Count == 1 ? "1 Frage übernommen." : $"{liste.Count} Fragen übernommen.");
+        Geaendert();
+    }
+
+    // ------------------------------------------------------------ Speichern
+    [JSInvokable]
+    public Task Speichern() => InvokeAsync(() => SpeichernAsync(auto: false));
+
+    private async Task SpeichernAsync(bool auto)
+    {
+        uhr?.Dispose();
+        if (quiz is null)
+        {
+            return;
+        }
+
+        if (auto && !quiz.Gueltig)
+        {
+            status = "invalid";
+            await EntwurfSichernAsync();
+            return;
+        }
+
+        if (!auto)
+        {
+            geprueft = true;
+            if (string.IsNullOrWhiteSpace(quiz.Titel))
+            {
+                Fehler("Bitte einen Titel angeben.");
+                await JsAsync("podiumDozent.fokus", "#quiz-titel");
+                return;
+            }
+
+            var schlecht = quiz.Fragen.FindIndex(f => f.Probleme().Count > 0);
+            if (schlecht >= 0)
+            {
+                Fehler($"Frage {schlecht + 1}: {quiz.Fragen[schlecht].Probleme()[0]}");
+                StateHasChanged();
+                await JsAsync("podiumDozent.fokus", $"#frage-{schlecht + 1}");
+                return;
+            }
+        }
+
+        var dto = quiz.ZuDto();
+        if (dto.Validate() is { } fehler)
+        {
+            if (!auto)
+            {
+                Fehler(fehler);
+            }
+
+            status = "dirty";
+            return;
+        }
+
+        var gesendet = quiz.AlsJson();
+        status = "saving";
+        var konto = await KontoAsync();
+        int? neueId;
+        try
+        {
+            neueId = await Daten.MitAsync(async db =>
+            {
+                if (Id is { } id)
+                {
+                    var q = await db.Quizzes.Include(x => x.Questions).ThenInclude(x => x.Options)
+                        .FirstOrDefaultAsync(x => x.Id == id && x.OwnerId == konto && x.DeletedUtc == null);
+                    if (q is null)
+                    {
+                        return (int?)null;
+                    }
+
+                    db.Questions.RemoveRange(q.Questions);
+                    q.Questions.Clear();
+                    dto.ApplyTo(q);
+                    q.UpdatedUtc = DateTime.UtcNow;
+                    await db.SaveChangesAsync();
+                    return q.Id;
+                }
+
+                var ordnerId = dto.FolderId is > 0 and var f && await db.QuizFolders.AnyAsync(x => x.Id == f && x.OwnerId == konto) ? (int?)f : null;
+                var neu = new Quiz { OwnerId = konto, FolderId = ordnerId };
+                dto.ApplyTo(neu);
+                db.Quizzes.Add(neu);
+                await db.SaveChangesAsync();
+                return neu.Id;
+            });
+        }
+        catch (Exception ex) when (ex is DbUpdateException or InvalidOperationException)
+        {
+            Log.LogWarning(ex, "Quiz {Id} konnte nicht gespeichert werden", Id);
+            status = "dirty";
+            await EntwurfSichernAsync();
+            if (!auto)
+            {
+                Fehler("Speichern fehlgeschlagen – der Entwurf bleibt im Browser erhalten. Bitte erneut versuchen.");
+            }
+
+            return;
+        }
+
+        if (neueId is null)
+        {
+            Fehler("Quiz nicht gefunden.");
+            return;
+        }
+
+        gespeichert = gesendet;
+        status = quiz.AlsJson() == gesendet ? "saved" : "dirty";
+        gespeichertUm = DateTime.Now.ToString("HH:mm");
+        await JsAsync("podiumDozent.entwurfSichern", EntwurfSchluessel, null);
+        await JsAsync("podiumDozent.ungespeichert", Ungespeichert);
+        if (!auto)
+        {
+            Erfolg("Quiz gespeichert.");
+        }
+
+        if (Id is null)
+        {
+            Navigation.NavigateTo($"dozent/quiz/{neueId}", replace: true);
+        }
+    }
+
+    /// <summary>Szenen-Vorschau im neuen Tab; ungespeicherte Änderungen vorher speichern (sofern gültig).</summary>
+    private async Task VorschauAsync()
+    {
+        if (Ungespeichert && quiz is { Gueltig: true })
+        {
+            await SpeichernAsync(auto: false);
+        }
+
+        await JsAsync("open", $"#/preview/{(string.IsNullOrEmpty(quiz?.Welt) ? "studio" : quiz.Welt)}", "_blank", "noopener");
+    }
+
+    private async Task VerlassenAsync(LocationChangingContext ziel)
+    {
+        if (!Ungespeichert)
+        {
+            return;
+        }
+
+        await EntwurfSichernAsync();
+        if (await Dialoge.Confirm("Es gibt ungespeicherte Änderungen. Trotzdem verlassen? (Ein Entwurf bleibt in diesem Browser erhalten.)", "Ungespeicherte Änderungen",
+                new ConfirmOptions { OkButtonText = "Verlassen", CancelButtonText = "Bleiben" }) != true)
+        {
+            ziel.PreventNavigation();
+        }
+    }
+
+    // ------------------------------------------------------------ Fragen aus anderem Quiz
+    private async Task PoolOeffnenAsync()
+    {
+        var konto = await KontoAsync();
+        var quizze = await Daten.MitAsync(db => db.Quizzes.AsNoTracking().Where(q => q.OwnerId == konto && q.DeletedUtc == null && q.Id != (Id ?? 0))
+            .OrderByDescending(q => q.UpdatedUtc).Select(q => new { q.Id, q.Title, Anzahl = q.Questions.Count }).ToListAsync());
+        if (quizze.Count == 0)
+        {
+            Erfolg("Es gibt noch keine anderen Quizze.");
+            return;
+        }
+
+        pool = new Pool { Quizze = quizze.Select(q => (q.Id, q.Title, q.Anzahl)).ToList() };
+    }
+
+    private async Task PoolQuizAsync(int quizId)
+    {
+        if (pool is null)
+        {
+            return;
+        }
+
+        var konto = await KontoAsync();
+        var dto = await Daten.MitAsync(async db =>
+        {
+            var q = await db.Quizzes.AsNoTracking().Include(x => x.Questions).ThenInclude(x => x.Options)
+                .FirstOrDefaultAsync(x => x.Id == quizId && x.OwnerId == konto && x.DeletedUtc == null);
+            return q is null ? null : QuizDto.From(q);
+        });
+        pool.QuizId = quizId;
+        pool.Fragen = dto?.Questions.Select(EditorFrage.Von).ToList() ?? [];
+        pool.Gewaehlt = [];
+    }
+
+    // ------------------------------------------------------------ KI-Vorschläge
+    private async Task KiOeffnenAsync()
+    {
+        var konto = await KontoAsync();
+        var aktiv = await Daten.MitAsync(db => AiApi.AktivAsync(db, Schutz, Konfiguration, konto));
+        ki = new Ki { Aktiv = aktiv };
+    }
+
+    private async Task KiStartenAsync()
+    {
+        if (ki is not { } k)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(k.Text) && k.Datei is null)
+        {
+            k.Fehler = "Bitte Text einfügen oder eine PDF-Datei wählen.";
+            return;
+        }
+
+        k.Laeuft = true;
+        k.Fehler = null;
+        var konto = await KontoAsync();
+        try
+        {
+            await using var pdf = k.Datei?.OpenReadStream(20_000_000);
+            var datei = k.Datei is null ? null : new AiApi.KiDatei(k.Datei.Name, k.Datei.Size, pdf!);
+            var (fehler, _, fragen) = await Daten.MitAsync(db => AiApi.VorschlaegeAsync(db, Schutz, Konfiguration, Log, konto, k.Text, k.Anzahl, datei, CancellationToken.None));
+            k.Fehler = fehler;
+            k.Ergebnisse = fragen.Select(EditorFrage.Von).ToList();
+            k.Gewaehlt = [.. Enumerable.Range(0, k.Ergebnisse.Count)];
+        }
+        catch (IOException)
+        {
+            k.Fehler = "Bitte eine PDF-Datei bis 20 MB.";
+        }
+        finally
+        {
+            k.Laeuft = false;
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        uhr?.Dispose();
+        await JsAsync("podiumDozent.speichernMit", null);
+        await JsAsync("podiumDozent.ungespeichert", false);
+        selbst?.Dispose();
+    }
+}

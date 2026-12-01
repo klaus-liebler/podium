@@ -399,7 +399,7 @@
 
     private OrdnerZeile? Ordner => OrdnerId is { } id ? ordner.FirstOrDefault(o => o.Id == id) : null;
 
-    private string NeuesQuizZiel => OrdnerId is { } id ? $"#/edit/new?folder={id}" : "#/edit/new";
+    private string NeuesQuizZiel => OrdnerId is { } id ? $"dozent/quiz/neu?ordner={id}" : "dozent/quiz/neu";
 
     private string Basis => Program.PublicBase(new Uri(Navigation.BaseUri), Konfiguration);
 
