@@ -169,7 +169,7 @@
             {
                 @foreach (var q in Gezeigt)
                 {
-                    <tr draggable="true" @ondragstart="() => gezogen = q.Id" @ondragend="() => { gezogen = 0; ablage = null; }">
+                    <tr @key="q.Id" draggable="true" @ondragstart="() => gezogen = q.Id" @ondragend="() => { gezogen = 0; ablage = null; }">
                         <td>
                             <b>@q.Titel</b>
                             @if (q.Geteilt) { <span class="pd-marke-klein" title="Per Link geteilt">🔗 geteilt</span> }
