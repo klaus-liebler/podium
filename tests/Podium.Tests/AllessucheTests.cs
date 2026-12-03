@@ -34,7 +34,17 @@ public sealed class AllessucheTests : IAsyncLifetime
                 ],
             },
             new Quiz { Id = 11, OwnerId = 1, Title = "Alter Entwurf Hauptstädte", DeletedUtc = DateTime.UtcNow },
-            new Quiz { Id = 12, OwnerId = 2, Title = "Hauptstädte Asiens", Questions = [new Question { Text = "Hauptstadt von Japan?" }] });
+            new Quiz { Id = 12, OwnerId = 2, Title = "Hauptstädte Asiens", Questions = [new Question { Text = "Hauptstadt von Japan?" }] },
+            new Quiz
+            {
+                Id = 13, OwnerId = 1, Title = "Regelungstechnik und Python",
+                Questions =
+                [
+                    new Question { Order = 0, Text = "Wie sieht die Sprungantwort eines PID-Reglers aus?" },
+                    new Question { Order = 1, Text = "Wie sieht die Sprungantwort eines PI-Reglers aus?" },
+                    new Question { Order = 2, Text = "Was ist zu tun, bevor Sie die print-Funktion nutzen dürfen?", Options = [new AnswerOption { Text = "pip install" }] },
+                ],
+            });
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
     }
 
@@ -67,5 +77,12 @@ public sealed class AllessucheTests : IAsyncLifetime
         frankreich.Zusatz.ShouldBe("Europas Hauptstädte · Frage 1");
         (await Suchen("wien", 1)).ShouldContain(t => t.Ziel == "dozent/quiz/10?frage=2");
         (await Suchen("geografie", 1)).Single(t => t.Gruppe == Allessuche.Ordner).Ziel.ShouldBe("dozent/ordner/5");
+    }
+
+    [Fact]
+    public async Task Kurze_Suchwoerter_ohne_Tippfehler()
+    {
+        // „PID“ darf nicht über einen Tippfehler „PI-Regler“, „print“ oder „pip“ finden
+        (await Suchen("PID", 1)).Where(t => t.Gruppe == Allessuche.Fragen).Select(t => t.Ziel).ShouldBe(["dozent/quiz/13?frage=1"]);
     }
 }
