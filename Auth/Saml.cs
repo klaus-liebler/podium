@@ -10,6 +10,7 @@ using Podium.Data;
 using Sustainsys.Saml2;
 using Sustainsys.Saml2.AspNetCore2;
 using Sustainsys.Saml2.Metadata;
+using Sustainsys.Saml2.Saml2P;
 
 namespace Podium.Auth;
 
@@ -26,6 +27,9 @@ namespace Podium.Auth;
 ///   AllowedAffiliations  Vorgabe: employee@, staff@, faculty@hs-osnabrueck.de (kommagetrennt)
 ///   CertPath             Schlüssel + Zertifikat des SP (PFX); fehlt die Datei, wird sie beim Start erzeugt
 ///   ContactEmail         optional: technischer Kontakt in den Metadaten
+///   MfaAnfordern         true: beim IdP ausdrücklich REFEDS-MFA anfordern (RequestedAuthnContext). Shibboleth bestätigt den zweiten
+///                        Faktor in der Antwort meist nur, wenn der SP ihn anfordert – erst dann entfällt für Admins Podiums eigener
+///                        TOTP-Schritt. Kann der IdP REFEDS-MFA nicht liefern, scheitert die Anmeldung (Status NoAuthnContext).
 /// </summary>
 public static class Saml
 {
@@ -46,6 +50,7 @@ public static class Saml
     const string AttrMail = "urn:oid:0.9.2342.19200300.100.1.3";
 
     public static bool Enabled(IConfiguration cfg) => new Anmeldeangebot(cfg).Hat(Verfahren.Saml);
+    static bool MfaAnfordern(IConfiguration cfg) => cfg.GetValue("Saml:MfaAnfordern", false);
 
     public static void AddPodiumSaml(this AuthenticationBuilder auth, IConfiguration cfg, string keysDir)
     {
@@ -71,6 +76,8 @@ public static class Saml
             sp.ModulePath = "/" + Scheme;
             sp.ReturnUrl = new Uri(publicBase + "/api/auth/saml/fertig");
             sp.WantAssertionsSigned = true;
+            if (MfaAnfordern(cfg))
+                sp.RequestedAuthnContext = new Saml2RequestedAuthnContext(new Uri(Extern.RefedsMfa), AuthnContextComparisonType.Exact);
             sp.ServiceCertificates.Add(new ServiceCertificate { Certificate = cert, Use = CertificateUse.Both, MetadataPublishOverride = MetadataPublishOverrideType.None });
             sp.MetadataCacheDuration = new XsdDuration(hours: 1);   // IdP holt Änderungen zügig ab
             sp.Organization = new Organization();
@@ -242,7 +249,11 @@ public static class Saml
             user.Email = mail;
             await db.SaveChangesAsync();
             // Admins: zweiter Faktor vom IdP (REFEDS-MFA) oder eigener TOTP-Schritt in Podium
-            var mfa = p.FindAll(ClaimTypes.AuthenticationMethod).Any(c => c.Value.Trim() == Extern.RefedsMfa);
+            var kontext = p.FindAll(ClaimTypes.AuthenticationMethod).Select(c => c.Value.Trim()).ToList();
+            var mfa = kontext.Contains(Extern.RefedsMfa);
+            // Zur Diagnose: Was meldet der IdP als Authentifizierungskontext? Ohne REFEDS-MFA fragt Podium Admins nach dem eigenen Code.
+            log.LogInformation("Hochschul-Login {User}: Authentifizierungskontext {Kontext}{Mfa}.", user.UserName,
+                kontext.Count > 0 ? string.Join(", ", kontext) : "(keiner)", mfa ? " – zweiter Faktor vom IdP bestätigt" : "");
             return await abschluss.AbschliessenAsync(ctx, user, "SAML", mfa) switch
             {
                 Anmeldeabschluss.Ergebnis.Angemeldet => Results.Redirect(ctx.Request.PathBase + "/#/"),
@@ -270,6 +281,8 @@ public static class Saml
                 log.LogError(ex, "Hochschul-Login: Antwort des IdP an {Path} konnte nicht verarbeitet werden.", ctx.Request.Path);
                 var cause = ex.InnerException is { } inner ? $"{ex.GetType().Name}: {ex.Message} → {inner.GetType().Name}: {inner.Message}" : $"{ex.GetType().Name}: {ex.Message}";
                 if (cause.Length > 400) cause = cause[..400] + " …";
+                if (ex.ToString().Contains("NoAuthnContext", StringComparison.Ordinal))
+                    cause += " (Der Anmeldedienst kann den angeforderten zweiten Faktor nicht bestätigen – Saml:MfaAnfordern abschalten.)";
                 ctx.Response.Clear();
                 ctx.Response.Redirect($"{ctx.Request.PathBase}/#/login?ssoerror={Uri.EscapeDataString("Die Antwort des Anmeldedienstes konnte nicht verarbeitet werden. Ursache: " + cause)}");
             }
