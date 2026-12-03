@@ -12,11 +12,18 @@ public sealed record Suchtreffer(string Gruppe, string Titel, string? Zusatz, st
 /// <summary>
 /// Datentreffer der Alles-Suche im Dozentenbereich: Quizze, Fragen, Ordner und Auswertungen – streng nur aus dem eigenen Konto
 /// (gleiche Regel wie die API: eigene Quizze ohne Papierkorb). Fehlertolerant über <see cref="Unscharf"/>. Ein Treffer auf eine Frage
-/// öffnet den Editor an dieser Frage.
+/// öffnet den Editor an dieser Frage. Die Schärfe ist einstellbar (<c>Suche:Schaerfe</c> für Titel und Namen, Voreinstellung „Normal“;
+/// <c>Suche:SchaerfeFragen</c> für Fragen und Antworten, Voreinstellung „Streng“, weil dort viel Text steht): Locker, Normal, Streng, Exakt.
 /// </summary>
-public sealed class Allessuche(IServiceScopeFactory bereiche)
+public sealed class Allessuche(IServiceScopeFactory bereiche, IConfiguration? konfiguration = null)
 {
     public const string Quizze = "Quizze", Fragen = "Fragen", Ordner = "Ordner", Auswertungen = "Auswertungen";
+
+    /// <summary>Schärfe für Quiz-, Ordner- und Auswertungstitel.</summary>
+    public Schaerfe Schaerfe { get; } = Schaerfe.AusName(konfiguration?["Suche:Schaerfe"], Schaerfe.Normal);
+
+    /// <summary>Schärfe für Fragetexte und Antworten.</summary>
+    public Schaerfe SchaerfeFragen { get; } = Schaerfe.AusName(konfiguration?["Suche:SchaerfeFragen"], Schaerfe.Streng);
 
     /// <summary>Ziel des Quiz-Editors; <paramref name="frage"/> = Nummer der Frage (1-basiert).</summary>
     public static string EditorZiel(int quizId, int? frage = null) => frage is { } f ? $"dozent/quiz/{quizId}?frage={f}" : $"dozent/quiz/{quizId}";
@@ -44,21 +51,21 @@ public sealed class Allessuche(IServiceScopeFactory bereiche)
         var titel = quizze.ToDictionary(q => q.Id, q => q.Title);
         var alle = new List<Suchtreffer>();
         alle.AddRange(quizze.Select(q => new Suchtreffer(Quizze, q.Title, q.Ordner is null ? null : "📁 " + q.Ordner, EditorZiel(q.Id),
-            Math.Max(Unscharf.Bewertung(text, q.Title), Unscharf.Bewertung(text, q.Description) * 7 / 10))));
+            Math.Max(Unscharf.Bewertung(text, q.Title, Schaerfe), Unscharf.Bewertung(text, q.Description, Schaerfe) * 7 / 10))));
         foreach (var gruppe in fragen.GroupBy(f => f.QuizId))
         {
             var nr = 0;
             foreach (var f in gruppe.OrderBy(f => f.Order))
             {
                 nr++;
-                var b = Math.Max(Unscharf.Bewertung(text, Klartext(f.Text)), Unscharf.Bewertung(text, string.Join(' ', f.Antworten)) * 7 / 10);
+                var b = Math.Max(Unscharf.Bewertung(text, Klartext(f.Text), SchaerfeFragen), Unscharf.Bewertung(text, string.Join(' ', f.Antworten), SchaerfeFragen) * 7 / 10);
                 alle.Add(new Suchtreffer(Fragen, Kurz(Klartext(f.Text), 90), $"{titel[f.QuizId]} · Frage {nr}", EditorZiel(f.QuizId, nr), b));
             }
         }
 
-        alle.AddRange(ordner.Select(o => new Suchtreffer(Ordner, o.Name, null, $"dozent/ordner/{o.Id}", Unscharf.Bewertung(text, o.Name))));
+        alle.AddRange(ordner.Select(o => new Suchtreffer(Ordner, o.Name, null, $"dozent/ordner/{o.Id}", Unscharf.Bewertung(text, o.Name, Schaerfe))));
         alle.AddRange(runden.Select(r => new Suchtreffer(Auswertungen, r.QuizTitle, r.StartedUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm"),
-            $"dozent/auswertung/{r.Id}", Unscharf.Bewertung(text, r.QuizTitle) * 8 / 10)));
+            $"dozent/auswertung/{r.Id}", Unscharf.Bewertung(text, r.QuizTitle, Schaerfe) * 8 / 10)));
 
         string[] reihenfolge = [Quizze, Fragen, Ordner, Auswertungen];
         return alle.Where(t => t.Bewertung > 0)
