@@ -1,6 +1,6 @@
-# Podium auf liebler.iui.hs-osnabrueck.de
+# Podium auf einem Linux-Server
 
-Ziel: **https://liebler.iui.hs-osnabrueck.de/podium/** – hinter dem nginx, den das VibeVHS-Kit eingerichtet hat
+Ziel: **`https://<host>/podium/`** – hinter dem nginx, den das VibeVHS-Kit eingerichtet hat
 (Hochschulzertifikat, Reverse Proxy). Aufbau wie bei VibeVHS: framework-abhängiger Linux-Build (gemeinsame ASP.NET-Core-Runtime aus VibeVHS-Schritt 09; `-MitRuntime` = self-contained), eigener Dienstbenutzer,
 Kestrel nur lokal, Ausrollen mit Sicherung und automatischem Rückweg. **Jeden Schritt startet Klaus selbst.**
 
@@ -13,6 +13,18 @@ Kestrel nur lokal, Ausrollen mit Sicherung und automatischem Rückweg. **Jeden S
 | Port | `127.0.0.1:5090` (nur lokal), nach außen nginx `location /podium/` mit WebSockets (SignalR) |
 | Zugang | **kein** nginx-Passwort: Studierende treten per QR ohne Anmeldung bei; Dozentenbereich mit Konten in der App |
 
+## Ziel festlegen (einmalig je Entwicklungsrechner)
+
+Wie bei allen Systemen steht das Ziel nicht im Repository, sondern in `deploy/server/konfiguration.lokal.env`
+(Vorlage `konfiguration.lokal.env.beispiel`, steht in `.gitignore`):
+
+```
+SERVER="admin@host"        # oder ein Name aus .ssh\config
+```
+
+Dann lautet jeder Aufruf `.\deploy\server\deploy.ps1 [Optionen]`; `-Server admin@host` überschreibt das Ziel für einen Lauf.
+Im Folgenden steht `<server>` für dieses SSH-Ziel und `<host>` für den öffentlichen Hostnamen.
+
 ## 1 · Kit hochladen (Entwicklungsrechner, im VPN)
 
 ```powershell
@@ -22,7 +34,7 @@ Kestrel nur lokal, Ausrollen mit Sicherung und automatischem Rückweg. **Jeden S
 ## 2 · Einrichten (einmalig)
 
 ```powershell
-ssh -t liebler "sudo bash /tmp/podium-kit/schritte/einrichten.sh"
+ssh -t <server> "sudo bash /tmp/podium-kit/schritte/einrichten.sh"
 ```
 
 Legt Benutzer, Verzeichnisse, `/etc/podium/podium.env`, `podium.service` und den Sicherungs-Timer an, kopiert
@@ -34,7 +46,7 @@ bei Fehler zurück).
 erneuter VibeVHS-Schritt 03 sie wieder.
 
 **Erstes Admin-Konto:** Kein Passwort in `podium.env`. Solange die Datenbank kein Konto enthält, zeigt
-`https://liebler.iui.hs-osnabrueck.de/podium/` die **Ersteinrichtung** – dort einmalig Benutzername und Passwort des
+`https://<host>/podium/` die **Ersteinrichtung** – dort einmalig Benutzername und Passwort des
 Admin-Kontos festlegen (wie bei evcc) und gleich danach den zweiten Faktor mit einer Authenticator-App einrichten (Pflicht für
 Admins; Wiederherstellungscodes sicher ablegen). Danach ist die Ersteinrichtung gesperrt. Weil bis dahin jede·r mit Zugang zur Seite
 das Konto anlegen könnte: **direkt nach dem ersten Ausrollen** erledigen (`ausrollen.sh` erinnert daran).
@@ -47,7 +59,7 @@ das Konto anlegen könnte: **direkt nach dem ersten Ausrollen** erledigen (`ausr
 
 Baut die Oberfläche (`web`, `npm run build`) und das Programm (linux-x64, framework-abhängig), lädt hoch, sichert die
 Datenbank, ersetzt `/opt/podium` und prüft `http://127.0.0.1:5090/podium/gesund`. Antwortet die neue Version nicht,
-kommt die vorige automatisch zurück. Von Hand zurück: `ssh -t liebler "sudo bash /tmp/podium-kit/schritte/ausrollen.sh --zurueck"`.
+kommt die vorige automatisch zurück. Von Hand zurück: `ssh -t <server> "sudo bash /tmp/podium-kit/schritte/ausrollen.sh --zurueck"`.
 
 > Laufende Spiele liegen im Arbeitsspeicher – **nicht während einer Vorlesung ausrollen.**
 
@@ -55,9 +67,9 @@ Die Datenbank wird beim Start automatisch ergänzt (neue Tabellen/Spalten); best
 
 ## Prüfen
 
-- `https://liebler.iui.hs-osnabrueck.de/podium/` → Anmeldeseite
-- Quiz starten → QR-Code zeigt `https://liebler.iui.hs-osnabrueck.de/podium/#/join/…`, mit dem Handy (auch ohne VPN) beitreten
-- `ssh liebler "systemctl status podium podium-sicherung.timer"` · Logs: `journalctl -u podium -f`
+- `https://<host>/podium/` → Anmeldeseite
+- Quiz starten → QR-Code zeigt `https://<host>/podium/#/join/…`, mit dem Handy (auch ohne VPN) beitreten
+- `ssh <server> "systemctl status podium podium-sicherung.timer"` · Logs: `journalctl -u podium -f`
 
 ## Kolleg·innen einladen
 
@@ -85,7 +97,7 @@ Die Sicherung liegt auf demselben Server; gegen Platten- oder Serververlust sch�
 zusätzlich extern kopieren).
 
 **Achtung:** `deploy.ps1` spielt `sicherung.sh` nicht neu ein (nur `schritte/einrichten.sh`). Nach einer Änderung am Skript:
-`ssh liebler "sudo install -m 0755 /tmp/podium-kit/sicherung.sh /opt/podium-werkzeuge/sicherung.sh"` (nach `deploy.ps1 -NurKit`).
+`ssh <server> "sudo install -m 0755 /tmp/podium-kit/sicherung.sh /opt/podium-werkzeuge/sicherung.sh"` (nach `deploy.ps1 -NurKit`).
 
 ## Rücksicherung
 
@@ -99,4 +111,4 @@ sudo systemctl start podium
 
 ## Abschalten
 
-`ssh -t liebler "sudo bash /tmp/podium-kit/schritte/einrichten.sh --zurueck"` – Dienst aus, nginx-Zeile raus, Daten bleiben.
+`ssh -t <server> "sudo bash /tmp/podium-kit/schritte/einrichten.sh --zurueck"` – Dienst aus, nginx-Zeile raus, Daten bleiben.

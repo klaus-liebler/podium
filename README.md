@@ -111,7 +111,7 @@ Entwicklung mit Hot-Reload: Backend per `dotnet run` starten, dann `cd web; npm 
 | `Teaching/AiApi.cs` | KI-Vorschläge (Claude) aus Text oder PDF; Schlüssel je Konto unter „Mein Konto“ (verschlüsselt), optional ein Server-Schlüssel `Ai__ApiKey` |
 | `web/src/views/remote-view.ts` | Fernbedienung |
 | `web/src/dozent-global.ts` → `wwwroot/dozent.js` | Brücke für den Blazor-Dozentenbereich: Markdown-Darstellung und -Eingabe (`md-input`), Passkeys, Musik-Vorhören, Entwürfe |
-| `deploy/` | Bereitstellung auf liebler.iui.hs-osnabrueck.de (systemd, nginx-Schema `liebler.d/`, Sicherung) |
+| `deploy/` | Bereitstellung auf einen Linux-Server: `.\deploy\server\deploy.ps1`, Ziel aus `deploy/server/konfiguration.lokal.env` (systemd, nginx, Sicherung) |
 
 ## Anmeldung
 
