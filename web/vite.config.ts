@@ -1,7 +1,7 @@
 import { defineConfig } from "vite";
 import path from "node:path";
 import { visualizer } from "rollup-plugin-visualizer";
-import { singleFileFirmwareAssetPlugin } from "@klaus-liebler/vite-firmware-single-file";
+import { singleFileFirmwareAssetPlugin } from "@rto5s/vite-firmware-single-file";
 
 // Baut die komplette Oberfläche (Dozentenbereich, Leinwand, Handy) als EINE minimierte index.html
 // (JS+CSS inline, Three.js tree-geshaked) plus index.html.br direkt nach ../wwwroot, von wo ASP.NET sie ausliefert.

@@ -66,12 +66,12 @@ Live-Quiz mit Leinwand (3D-Welt, Musik), Handy-Teilnahme per QR-Code, Dozentenbe
 
 - .NET SDK 11, Node.js 22+
 - Nach dem Klonen einmal `git submodule update --init` (gemeinsame Bausteine in `extern/webkern`, MIT: Befehlssuche und Tastaturbefehle)
-- Der Single-File-Build nutzt `@klaus-liebler/vite-firmware-single-file` aus
-  [klaus-liebler/npm-packages](https://github.com/klaus-liebler/npm-packages) per `file:`-Verweis. Erwartete Ordnerstruktur:
+- Der Single-File-Build nutzt `@rto5s/vite-firmware-single-file` aus
+  [klaus-liebler/rto5s](https://github.com/klaus-liebler/rto5s) (`web/packages`) per `file:`-Verweis. Erwartete Ordnerstruktur:
 
   ```
   repos/
-    npm-packages/@klaus-liebler/vite-firmware-single-file
+    rto5s/web/packages/vite-firmware-single-file
     podium/            ← dieses Repository
   ```
 
@@ -98,7 +98,7 @@ Entwicklung mit Hot-Reload: Backend per `dotnet run` starten, dann `cd web; npm 
 | `Import/QuizImport.cs` | Kahoot-Link, Kahoot-/Podium-JSON, Kahoot-Tabellenvorlage (.xlsx), CSV |
 | `Data/` | EF Core + SQLite (`podium.db`): Quizze, gespielte Runden, Direktfragen (anonym) |
 | `Oberflaeche/` | Dozentenbereich in Blazor (Server, Radzen): Meine Quizze mit Ordnern, Editor, Musik, Papierkorb, Auswertung, geteiltes Quiz, Mein Konto, Benutzer, Hilfe; Alles-Suche (`Allessuche.cs`) |
-| `web/` | Leinwand, Handy, Fernbedienung, Anmeldung: Vite + Lit + TypeScript, Single-File-Build (`@klaus-liebler/vite-firmware-single-file`), Three.js tree-geshaked |
+| `web/` | Leinwand, Handy, Fernbedienung, Anmeldung: Vite + Lit + TypeScript, Single-File-Build (`@rto5s/vite-firmware-single-file`), Three.js tree-geshaked |
 | `web/src/three/stage.ts` | gemeinsame 3D-Welt (Lobby → Fragen → Podest) |
 | `web/src/audio/engine.ts` | Musik-Decks mit Crossfade, Stoppuhr-Ticken, Spannungskurve, Fanfaren, Effekte |
 | `web/public/music/` | CC0-/gemeinfreie Musik (`tracks.json` ordnet Stücke den Stimmungen und Welten zu, Quellen in `CREDITS.md`) |
