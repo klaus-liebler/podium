@@ -92,6 +92,11 @@ body.pd {
     font-size: 1.5rem;
 }
 
+/* FocusOnNavigate (Routes.razor) setzt nach jedem Seitenwechsel den Fokus auf die Überschrift – für Vorleseprogramme, ohne sichtbaren Rahmen. */
+.pd-inhalt h1[tabindex="-1"]:focus {
+    outline: none;
+}
+
 .pd-karte {
     margin-bottom: 1rem;
     padding: 1rem 1.25rem;
