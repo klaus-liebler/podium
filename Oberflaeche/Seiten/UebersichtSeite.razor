@@ -412,7 +412,7 @@
         {
             var s = suche.Trim();
             var liste = (quizze ?? []).Where(q => s.Length > 0
-                ? Webkern.Oberflaeche.Suche.Unscharf.Bewertung(s, q.Titel + " " + q.Beschreibung) > 0
+                ? Webkern.Suche.Unscharf.Bewertung(s, q.Titel + " " + q.Beschreibung) > 0
                 : q.OrdnerId == OrdnerId);
             return (sortierung switch
             {

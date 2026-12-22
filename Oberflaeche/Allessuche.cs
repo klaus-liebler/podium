@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore;
 
 using Podium.Data;
 
-using Webkern.Oberflaeche.Suche;
+using Webkern.Suche;
 
 namespace Podium.Oberflaeche;
 
