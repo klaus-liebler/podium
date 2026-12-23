@@ -12,7 +12,7 @@ using Podium.Music;
 using Podium.Teaching;
 using Radzen;
 using QRCoder;
-using Webkern.Oberflaeche;
+using CorePerfect.Oberflaeche;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -23,7 +23,7 @@ builder.Services.AddSingleton<GameManager>();
 // Schlüssel für Anmelde-Cookies dauerhaft ablegen (sonst sind nach jedem Neustart alle abgemeldet)
 var keysPath = builder.Configuration["KeysPath"] ?? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(dbPath))!, "schluessel");
 builder.Services.AddPodiumAuth(builder.Configuration, keysPath);   // inkl. Hochschul-Login (SAML), falls konfiguriert
-builder.Services.AddBefehle(PodiumBefehle.Registrieren);   // Alles-Suche und Tastaturbefehle Alt+Nummer im Dozentenbereich (webkern)
+builder.Services.AddBefehle(PodiumBefehle.Registrieren);   // Alles-Suche und Tastaturbefehle Alt+Nummer im Dozentenbereich (coreperfect)
 // Dozentenbereich in Blazor (/dozent…, Radzen); Spiel, Leinwand, Handy und Fernbedienung bleiben die Lit-Oberfläche unter /#/…
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();
 builder.Services.AddRadzenComponents();

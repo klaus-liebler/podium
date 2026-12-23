@@ -6,7 +6,7 @@
     --pd-leise: #6b6585;
     --pd-rand: #ddd8ee;
     --pd-grund: #f6f5fb;
-    --webkern-markiert: var(--pd-lila-hell);
+    --coreperfect-markiert: var(--pd-lila-hell);
 }
 
 body.pd {

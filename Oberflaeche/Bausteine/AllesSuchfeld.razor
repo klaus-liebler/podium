@@ -1,9 +1,9 @@
 @*
     Alles-Suche in der Kopfzeile: zuerst Befehle (Ansichten, mit Alt+Nummer), dann Quizze, Fragen, Ordner und Auswertungen – nur aus dem
-    eigenen Konto, fehlertolerant. Strg+K springt hinein (webkern.js), ↑ ↓ wählen, Enter öffnet, Esc schließt.
+    eigenen Konto, fehlertolerant. Strg+K springt hinein (coreperfect.js), ↑ ↓ wählen, Enter öffnet, Esc schließt.
 *@
 @implements IDisposable
-@inject Webkern.Oberflaeche.Suche.BefehlsSuche Befehlssuche
+@inject CorePerfect.Oberflaeche.Suche.BefehlsSuche Befehlssuche
 @inject Allessuche Suche
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
@@ -104,11 +104,11 @@
         {
             try
             {
-                await JS.InvokeVoidAsync("webkern.ausfuehren", aktion);
+                await JS.InvokeVoidAsync("coreperfect.ausfuehren", aktion);
             }
             catch (JSException)
             {
-                // webkern.js nicht geladen
+                // coreperfect.js nicht geladen
             }
             catch (JSDisconnectedException)
             {

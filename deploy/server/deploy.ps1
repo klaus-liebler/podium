@@ -27,7 +27,7 @@ $ErrorActionPreference = "Stop"
 $wurzel = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 $ausgabe = Join-Path $wurzel "deploy\ausgabe"
 
-# Vorgaben des eigenen Servers (konfiguration.lokal.env, nicht im Repository) – gleiche Datei und Schlüssel wie im webkern-Kit
+# Vorgaben des eigenen Servers (konfiguration.lokal.env, nicht im Repository) – gleiche Datei und Schlüssel wie im coreperfect-Kit
 $lokal = @{}
 $lokalPfad = Join-Path $PSScriptRoot "konfiguration.lokal.env"
 if (Test-Path $lokalPfad) {

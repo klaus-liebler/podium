@@ -65,7 +65,7 @@ Live-Quiz mit Leinwand (3D-Welt, Musik), Handy-Teilnahme per QR-Code, Dozentenbe
 ## Voraussetzungen
 
 - .NET SDK 11, Node.js 22+
-- Nach dem Klonen einmal `git submodule update --init` (gemeinsame Bausteine in `extern/webkern`, MIT: Befehlssuche und Tastaturbefehle)
+- Nach dem Klonen einmal `git submodule update --init` (gemeinsame Bausteine in `extern/coreperfect`, MIT: Befehlssuche und Tastaturbefehle)
 - Der Single-File-Build nutzt `@rto5s/vite-firmware-single-file` aus
   [klaus-liebler/rto5s](https://github.com/klaus-liebler/rto5s) (`web/packages`) per `file:`-Verweis. Erwartete Ordnerstruktur:
 

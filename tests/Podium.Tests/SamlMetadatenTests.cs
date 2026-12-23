@@ -8,7 +8,7 @@ namespace Podium.Tests;
 /// <summary>
 /// Die SAML-Metadaten des Service Providers (/Saml2) dürfen sich nach außen nicht ändern: Entity-ID, ACS (/Saml2/Acs, nur HTTP-POST),
 /// Verschlüsselungsverfahren, angeforderte Attribute, Organisation und Kontakt. Verglichen wird mit <c>saml-metadaten.xml</c> (Stand vor
-/// dem Umstieg auf webkern, 01.12.2026). Je Abruf wechseln nur die Kennung (ID) und damit die Signatur; das Zertifikat erzeugt der Test
+/// dem Umstieg auf coreperfect, 01.12.2026). Je Abruf wechseln nur die Kennung (ID) und damit die Signatur; das Zertifikat erzeugt der Test
 /// selbst – diese drei Teile werden vor dem Vergleich herausgenommen.
 /// </summary>
 public sealed partial class SamlMetadatenTests

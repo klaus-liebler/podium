@@ -1,11 +1,11 @@
 using Podium.Oberflaeche.Layout;
 
-using Webkern.Oberflaeche.Befehle;
+using CorePerfect.Oberflaeche.Befehle;
 
 namespace Podium.Auth;
 
 /// <summary>
-/// Befehle des Dozentenbereichs (webkern): Alles-Suche (Gruppe „Befehle“ vor Quizzen, Fragen und Ordnern) und Alt+Nummer für jede
+/// Befehle des Dozentenbereichs (coreperfect): Alles-Suche (Gruppe „Befehle“ vor Quizzen, Fragen und Ordnern) und Alt+Nummer für jede
 /// Ansicht (Menü und Nummern in <see cref="Hauptmenue"/>). Strg+K springt in die Alles-Suche. Leinwand, Handy, Fernbedienung und
 /// Anmeldung (Lit, „/#/…“) bleiben ohne Kürzel.
 /// </summary>
@@ -22,7 +22,7 @@ public static class PodiumBefehle
             b.Ansicht(p.Titel, p.Ziel, p.Stichwoerter, p.Gruppe, richtlinie: p.NurAdmin ? AuthApi.AdminPolicy : null, nummer: p.Nummer);
         }
 
-        b.Aktion("Tastenkürzel anzeigen", "webkern:kuerzel", "tastatur kürzel tastenkürzel übersicht", "Konto");
+        b.Aktion("Tastenkürzel anzeigen", "coreperfect:kuerzel", "tastatur kürzel tastenkürzel übersicht", "Konto");
 
         // Routen der Lit-Oberfläche (main.ts) ohne eigene Nummer
         b.Ausnehmen("", "Einstieg der Lit-Oberfläche (#/), leitet weiter auf /dozent")

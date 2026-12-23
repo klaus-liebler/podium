@@ -29,9 +29,9 @@
     <Content Remove="*.db;*.db-*" />
   </ItemGroup>
 
-  <!-- Gemeinsame Bausteine (Git-Submodul extern/webkern): Tastaturbefehle Alt+Nummer für den Dozentenbereich -->
+  <!-- Gemeinsame Bausteine (Git-Submodul extern/coreperfect): Tastaturbefehle Alt+Nummer für den Dozentenbereich -->
   <ItemGroup>
-    <ProjectReference Include="extern/webkern/src/Webkern.Oberflaeche/Webkern.Oberflaeche.csproj" />
+    <ProjectReference Include="extern/coreperfect/src/CorePerfect.Oberflaeche/CorePerfect.Oberflaeche.csproj" />
   </ItemGroup>
 
 </Project>

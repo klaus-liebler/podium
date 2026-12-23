@@ -5,13 +5,13 @@ using Microsoft.Extensions.DependencyInjection;
 
 using Podium.Auth;
 
-using Webkern.Oberflaeche;
-using Webkern.Oberflaeche.Befehle;
-using Webkern.Oberflaeche.Suche;
+using CorePerfect.Oberflaeche;
+using CorePerfect.Oberflaeche.Befehle;
+using CorePerfect.Oberflaeche.Suche;
 
 namespace Podium.Tests;
 
-/// <summary>Tastaturbefehle des Dozentenbereichs (webkern): feste Nummern, jede Route der Oberfläche erfasst, Benutzer nur für Admins.</summary>
+/// <summary>Tastaturbefehle des Dozentenbereichs (coreperfect): feste Nummern, jede Route der Oberfläche erfasst, Benutzer nur für Admins.</summary>
 public sealed partial class BefehleTests
 {
     private static readonly Befehlsregister Register = Befehlsregister.Erstellen(PodiumBefehle.Registrieren);
